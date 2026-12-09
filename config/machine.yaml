@@ -1,0 +1,19 @@
+# Machine and venue profile (section 0 of the brief). Defaults recorded in
+# docs/DECISIONS.md D-011..D-015; change them here.
+machine:
+  gpu: "NVIDIA GeForce RTX 3070, 8 GB (driver 610.88; brief said 3070 Ti)"
+  cpu: "Intel Core i7-13700F, 24 threads"
+  ram_gb: 32            # WSL gets 24 GB / 22 processors (.wslconfig.swarmsim)
+  claude_code_runs: "windows-wsl.exe"   # "inside-wsl" | "windows-wsl.exe"
+world_anchor:            # approximate; Phase 3 re-frames and verifies against the DEM
+  name: "Langnau im Emmental (CH), town edge"
+  lat: 46.939
+  lon: 7.787
+  size_m: [1500, 1500]
+projector:
+  resolution: [1920, 1080]
+  aspect: "16:9"
+  room: dim              # dim -> dark theme default | lit -> light theme default
+  screens: mirrored      # mirrored | extended
+mapbox:
+  token_env: NEXT_PUBLIC_MAPBOX_TOKEN   # lives only in dashboard/.env.local, never committed

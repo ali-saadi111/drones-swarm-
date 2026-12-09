@@ -1,0 +1,27 @@
+# third-party sources pinned by setup/bootstrap.sh
+external/
+# colcon
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+# generated worlds
+worlds/generated/
+# logs and recordings (the demo bag is tracked with LFS, see .gitattributes)
+logs/
+bags/*
+!bags/demo/
+!bags/README.md
+# dashboard
+dashboard/node_modules/
+dashboard/.next/
+dashboard/.env*
+!dashboard/.env.example
+# secrets anywhere
+.env
+.env.*
+!.env.example
+# misc
+setup/.bootstrap_done
+__pycache__/
+*.pyc
+.DS_Store
