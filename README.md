@@ -6,13 +6,23 @@ over uXRCE-DDS, with a Next.js mission-control dashboard.
 
 Scope: mapping, surveying and cooperative swarm flight.
 
-**Status:** Phase 2 (multi-drone, sensors, thin dashboard) done. See `docs/STATE.md`.
+**Status:** Phase 3 (world) done. See `docs/STATE.md`.
 
 ## Setup
 1. Windows side: `docs/SETUP_WINDOWS.md`
 2. Inside WSL2 Ubuntu 24.04: `./setup/bootstrap.sh`, then `./setup/verify_setup.sh`
 3. Build PX4 SITL and the ROS 2 workspace:
    `(cd external/PX4-Autopilot && make px4_sitl)` and `tools/build_ws.sh`
+
+## Phase 3: the world
+- `worlds/langnau.yaml`: a 1.5 km square at the edge of Langnau im Emmental (CH): town blocks,
+  farmland, forest, hills, power lines. A new world is a new YAML.
+- `tools/fetch_world_data.py langnau`: downloads terrain, imagery, buildings (swisstopo) and
+  roads / trees / power lines (OpenStreetMap) into `data/` (not in git).
+- `tools/frame_world.py langnau [--write]`: picks the centre, launch site and survey points.
+- `tools/build_world.py langnau`: builds `worlds/generated/langnau/{full,lite}/world.sdf`.
+- `tools/phase3_survey.sh`: GPS vs Gazebo truth and terrain vs DEM at the survey points.
+- Data: © swisstopo; © OpenStreetMap contributors (ODbL). See `docs/DECISIONS.md`.
 
 ## Phase 2
 - `tools/demo.sh`: the swarm from `config/swarm.yaml` + dashboard on http://localhost:3000; all

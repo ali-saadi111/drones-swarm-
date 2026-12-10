@@ -22,6 +22,7 @@ setup(
             'sensor_rates = swarmsim_bringup.sensor_rates:main',
             'sensor_check = swarmsim_bringup.sensor_check:main',
             'dashboard_feed = swarmsim_bringup.dashboard_feed:main',
+            'survey_check = swarmsim_bringup.survey_check:main',
         ],
     },
 )

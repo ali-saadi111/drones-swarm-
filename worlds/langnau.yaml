@@ -1,0 +1,48 @@
+# World: edge of Langnau im Emmental (CH). Town blocks on the valley floor, farmland, forest
+# and hills around. Built by `tools/build_world.py langnau` from data fetched by
+# `tools/fetch_world_data.py langnau` into data/langnau/ (git-ignored). See DECISIONS D-012, D-026.
+name: langnau
+
+# Centre of the square. Gazebo's world origin (spherical_coordinates) and therefore every PX4's
+# GPS and home position come from this one point; its altitude is the DEM value here, filled in
+# by the builder (alt: dem). Re-framed from the data (tools/frame_world.py), see D-026.
+anchor: {lat: 46.936753, lon: 7.786329, alt: dem}
+size_m: 1500             # square side; local x = east, y = north (ENU), metres from the anchor
+
+data:
+  crs: EPSG:2056         # Swiss LV95; heights are LHN95 / LN02 (≈ metres above sea level)
+  dem:       {collection: ch.swisstopo.swissalti3d,       gsd_m: 2}
+  orthophoto: {collection: ch.swisstopo.swissimage-dop10, gsd_m: 2}
+  buildings: {collection: ch.swisstopo.swissbuildings3d_3_0, format: gdb}
+  osm:       {overpass: https://overpass-api.de/api/interpreter}   # roads, trees, power, poles
+
+# Where the swarm starts: a grid on open ground, centred on this LV95 point.
+launch_site: {e: 2626245.7, n: 1198585.4, spacing_m: 4.0, columns: 3}
+
+# Points used to check GPS against Gazebo truth and terrain against the DEM. Picked from the
+# data by tools/frame_world.py (kind + LV95 E/N); the builder converts them to local metres.
+survey_points:
+  - {name: junction, e: 2626562.15, n: 1198742.95, what: "road junction (OSM node 11531432595)"}
+  - {name: building_corner, e: 2626417.19, n: 1198380.32, what: "corner of Gebaeude Einzelhaus 1C4AA1BB (6001 m2)"}
+  - {name: hilltop, e: 2625909.69, n: 1197881.36, what: "highest ground with slope < 8 deg (100 m border)"}
+
+# Detail levels; sensor_mode in config/swarm.yaml picks one (lite world for lite sensors).
+detail:
+  full:
+    terrain_cell_m: 3.0          # mesh spacing (DEM is 2 m)
+    tile_m: 300
+    texture_px_per_m: 0.5        # orthophoto 2 m/px draped on the terrain
+    buildings: roofs             # real roof shapes from swissBUILDINGS3D
+    trees: {max: 6000, forest_spacing_m: 9}
+    roads: true
+    power_lines: true
+    poles: true
+  lite:
+    terrain_cell_m: 6.0
+    tile_m: 750
+    texture_px_per_m: 0.5
+    buildings: boxes             # footprint extruded to eave height, flat roof
+    trees: {max: 1500, forest_spacing_m: 18}
+    roads: true
+    power_lines: true            # kept: thin objects are a sensor test case, not decoration
+    poles: true

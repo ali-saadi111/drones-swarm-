@@ -9,7 +9,12 @@ Writes:
 Every drone is PX4's stock x500 included unchanged (physics untouched) plus the sensors its role
 and the sensor mode give it.
 
-  tools/swarm_config.py [--drones N] [--mode lite|full] [--mappers all|N]
+  tools/swarm_config.py [--drones N] [--mode lite|full] [--mappers all|N] [--world W]
+                        [--spawn launch|survey]
+
+World: a name with worlds/<name>.yaml is our own world (built by tools/build_world.py, detail
+level = sensor mode); anything else is a PX4 world under Tools/simulation/gz/worlds (flat grid).
+--spawn survey puts drone k on survey point k of the world (GPS/terrain checks).
 """
 import argparse
 import json
@@ -90,6 +95,8 @@ def main():
     ap.add_argument('--drones', type=int)
     ap.add_argument('--mode', choices=['lite', 'full'])
     ap.add_argument('--mappers')
+    ap.add_argument('--world')
+    ap.add_argument('--spawn', choices=['launch', 'survey'], default='launch')
     a = ap.parse_args()
 
     swarm = yaml.safe_load(open(os.path.join(REPO, 'config', 'swarm.yaml')))
@@ -101,6 +108,21 @@ def main():
     if not 1 <= n <= 10:
         sys.exit('drones must be 1..10 (PX4 MAVLink ports are unique only up to 10 instances)')
     cfg = sensors['modes'][mode]
+    world = a.world or swarm['world']
+    world_info = None
+    if os.path.exists(os.path.join(REPO, 'worlds', f'{world}.yaml')):
+        wj = os.path.join(GEN, world, mode, 'world.json')
+        if not os.path.exists(wj):
+            sys.exit(f'world {world} ({mode}) not built: run tools/build_world.py {world}')
+        world_info = json.load(open(wj))
+        world_sdf = world_info['sdf']
+    else:
+        world_sdf = ''                       # PX4 world: swarm.sh finds it in PX4_GZ_WORLDS
+    if a.spawn == 'survey':
+        if not world_info:
+            sys.exit('--spawn survey needs one of our worlds (worlds/<name>.yaml)')
+        if n > len(world_info['survey_points']):
+            sys.exit(f"--spawn survey: at most {len(world_info['survey_points'])} drones")
     sp = float(swarm['layout']['spacing_m'])
     cols = int(swarm['layout']['columns'])
 
@@ -108,7 +130,10 @@ def main():
     for k in range(1, n + 1):
         role = 'mapper' if k <= mappers else 'scout'
         r, c = divmod(k - 1, cols)
-        x, y = round(r * sp, 2), round(c * sp, 2)
+        x, y, z = round(r * sp, 2), round(c * sp, 2), 0.0
+        if world_info:
+            x, y, z = (world_info['survey_points'][k - 1]['spawn'] if a.spawn == 'survey'
+                       else world_info['launch'][k - 1])
         name = f'drone_{k}'
         d = os.path.join(GEN, 'models', name)
         os.makedirs(d, exist_ok=True)
@@ -130,7 +155,7 @@ def main():
         if role == 'mapper':
             topics['lidar'] = f'/drone_{k}/lidar/points'
         drones.append({'id': k, 'name': name, 'instance': k - 1, 'sys_id': k, 'role': role,
-                       'pose': [x, y, 0.0], 'topics': topics})
+                       'pose': [x, y, z], 'topics': topics})
 
     bridge = ['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']
     for dr in drones:
@@ -138,15 +163,19 @@ def main():
         if 'lidar' in dr['topics']:
             bridge.append(f"{dr['topics']['lidar']}@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked")
 
-    out = {'drones': drones, 'mode': mode, 'world': swarm['world'], 'sensors': cfg,
-           'bridge_args': bridge}
+    out = {'drones': drones, 'mode': mode, 'world': world, 'world_sdf': world_sdf,
+           'spawn': a.spawn, 'sensors': cfg, 'bridge_args': bridge}
+    if world_info:
+        out['anchor'] = world_info['anchor']
+        out['survey_points'] = world_info['survey_points'] if a.spawn == 'survey' else []
     json.dump(out, open(os.path.join(GEN, 'swarm.json'), 'w'), indent=1)
     with open(os.path.join(GEN, 'swarm.env'), 'w') as f:
         f.write(f'SWARM_N={n}\nSWARM_MODE={mode}\nSWARM_MAPPERS={mappers}\n')
-        f.write(f"SWARM_WORLD={shlex.quote(swarm['world'])}\n")
+        f.write(f"SWARM_WORLD={shlex.quote(world)}\nSWARM_WORLD_SDF={shlex.quote(world_sdf)}\n")
         f.write('SWARM_POSES=(' + ' '.join(shlex.quote(','.join(map(str, d['pose']))) for d in drones) + ')\n')
         f.write('SWARM_BRIDGE_ARGS=(' + ' '.join(shlex.quote(b) for b in bridge) + ')\n')
-    print(f'swarm: {n} drones, mode {mode}, mappers {mappers}, scouts {n - mappers}')
+    print(f'swarm: {n} drones, mode {mode}, mappers {mappers}, scouts {n - mappers}, world {world}'
+          f' ({a.spawn})')
 
 
 if __name__ == '__main__':

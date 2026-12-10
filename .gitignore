@@ -27,3 +27,5 @@ setup/.bootstrap_done
 __pycache__/
 *.pyc
 .DS_Store
+# raw and derived geodata (tools/fetch_world_data.py, tools/build_world.py)
+data/

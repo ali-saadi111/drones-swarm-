@@ -5,7 +5,7 @@
 #
 #   tools/swarm.sh [--drones N] [--mode lite|full] [--mappers all|M] [--headless]
 #                  [--test hover] [--hover-s S] [--hold SECONDS] [--feed] [--dashboard]
-#                  [--with CMD] [--then CMD]
+#                  [--with CMD] [--then CMD] [--world W] [--spawn launch|survey]
 #
 #   --test hover   all drones take off together, hover 30 s, land; exits 0 only if all pass
 #   --hold S       keep the sim up for S seconds (0 = until Ctrl-C), e.g. for the dashboard
@@ -24,6 +24,8 @@ while (($#)); do
     --drones) CFG_ARGS+=(--drones "$2"); shift ;;
     --mode) CFG_ARGS+=(--mode "$2"); shift ;;
     --mappers) CFG_ARGS+=(--mappers "$2"); shift ;;
+    --world) CFG_ARGS+=(--world "$2"); shift ;;
+    --spawn) CFG_ARGS+=(--spawn "$2"); shift ;;
     --headless) export HEADLESS=1 ;;
     --test) TEST="$2"; shift ;;
     --hold) HOLD="$2"; shift ;;
@@ -32,7 +34,7 @@ while (($#)); do
     --hover-s) HOVER_S="$2"; shift ;;
     --with) WITH="$2"; shift ;;
     --then) THEN="$2"; shift ;;
-    -h|--help) sed -n 2,20p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,22p "$0"; exit 0 ;;
     *) echo "unknown option $1"; exit 2 ;;
   esac
   shift
@@ -60,9 +62,12 @@ set +u
 source "$PX4_BUILD/rootfs/gz_env.sh"     # PX4's model/world/plugin paths and server config
 set -u
 export GZ_SIM_RESOURCE_PATH="$REPO/worlds/generated/models:$GZ_SIM_RESOURCE_PATH"
-WORLD_SDF="$PX4_GZ_WORLDS/$SWARM_WORLD.sdf"
+WORLD_SDF="${SWARM_WORLD_SDF:-$PX4_GZ_WORLDS/$SWARM_WORLD.sdf}"
+# The world SDF's <spherical_coordinates> is the only geo-anchor (DECISIONS D-026): PX4's
+# px4-rc.gzsim would move the world origin if these were set.
+unset PX4_HOME_LAT PX4_HOME_LON PX4_HOME_ALT
 sim_start gz_server gz sim --verbose=1 -r -s "$WORLD_SDF"
-[ -z "${HEADLESS:-}" ] && sim_start gz_gui gz sim -g
+[ -z "${HEADLESS:-}" ] && sim_start gz_gui gz sim -g --gui-config "$REPO/config/gz_gui.config"
 t=0
 until gz service -i --service "/world/$SWARM_WORLD/scene/info" 2>/dev/null | grep -q "Service providers"; do
   t=$((t+1)); if ((t > 60)); then sim_log "Gazebo world did not come up"; sim_cleanup; exit 1; fi; sleep 1

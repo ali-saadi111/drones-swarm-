@@ -1,15 +1,25 @@
 'use client';
 // The map: every drone as a numbered, coloured marker of fixed screen size, moving smoothly
 // (interpolated between 4 Hz telemetry samples). With NEXT_PUBLIC_MAPBOX_TOKEN set (only in
-// dashboard/.env.local) the basemap is Mapbox satellite; without it a local fallback grid in
-// metres is drawn and the map says so.
+// dashboard/.env.local) the basemap is Mapbox satellite, centred on the world's anchor; without it
+// the fallback map draws the simulated world's own basemap (orthophoto + hillshade + buildings
+// from tools/build_world.py, served by /world/basemap.*) or, for PX4's flat worlds, a grid in
+// metres, and says it is a fallback.
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { Frame, Track } from '@/lib/telemetry';
 import { interpolate } from '@/lib/telemetry';
 import { droneColor, droneInk, HEIGHT_MAX_M, HEIGHT_STOPS, staleOpacity } from '@/lib/design';
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || '';
-const M_PER_DEG_LAT = 110_574;
+// metres per degree at latitude phi (WGS84 series; cm-level over a few km)
+const mPerDegLat = (phi: number) => 111132.92 - 559.82 * Math.cos(2 * phi) + 1.175 * Math.cos(4 * phi);
+const mPerDegLon = (phi: number) => 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi);
+const RAD = Math.PI / 180;
+
+type Basemap = {
+  name: string; size_m: number; anchor: { lat: number; lon: number; alt: number };
+  attribution: string; img: HTMLImageElement;
+};
 
 type Props = {
   latest: MutableRefObject<Frame | null>;
@@ -31,6 +41,24 @@ export default function MapView({ latest, tracks, theme }: Props) {
   const [mapboxReady, setMapboxReady] = useState(false);
   const [mapboxFailed, setMapboxFailed] = useState(false);
   const fallback = !TOKEN || mapboxFailed;
+  const [basemap, setBasemap] = useState<Basemap | null>(null);
+
+  // The simulated world's basemap + anchor (absent on PX4's flat worlds).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await fetch('/world/basemap.json', { cache: 'no-store' });
+        if (!r.ok) return;
+        const meta = await r.json();
+        const img = new Image();
+        img.src = '/world/basemap.jpg';
+        await img.decode();
+        if (!cancelled) setBasemap({ ...meta, img });
+      } catch { /* no basemap: grid fallback */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   // Mapbox basemap (only when a token exists).
   useEffect(() => {
@@ -43,11 +71,12 @@ export default function MapView({ latest, tracks, theme }: Props) {
         if (cancelled || !mapDiv.current) return;
         mapboxgl.accessToken = TOKEN;
         const f = latest.current?.drones.find((d) => d.lat != null);
+        const c: [number, number] = basemap ? [basemap.anchor.lon, basemap.anchor.lat] : f ? [f.lon!, f.lat!] : [0, 0];
         const map = new mapboxgl.Map({
           container: mapDiv.current,
           style: 'mapbox://styles/mapbox/satellite-streets-v12',
-          center: f ? [f.lon!, f.lat!] : [0, 0],
-          zoom: 18,
+          center: c,
+          zoom: basemap ? 16 : 18,
           attributionControl: true,
         });
         map.on('load', () => setMapboxReady(true));
@@ -64,7 +93,7 @@ export default function MapView({ latest, tracks, theme }: Props) {
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, [latest]);
+  }, [latest, basemap]);
 
   // Render loop: fallback grid (if no Mapbox) + markers, every animation frame.
   useEffect(() => {
@@ -124,11 +153,18 @@ export default function MapView({ latest, tracks, theme }: Props) {
         if (pts.length) {
           const lat0 = pts.reduce((s, p) => s + p.lat, 0) / pts.length;
           const lon0 = pts.reduce((s, p) => s + p.lon, 0) / pts.length;
-          const mPerDegLon = M_PER_DEG_LAT * Math.cos((lat0 * Math.PI) / 180);
-          let span = 40;
+          const kLat = mPerDegLat(lat0 * RAD), kLon = mPerDegLon(lat0 * RAD);
+          // Zoom out to show the surroundings (260 m with a basemap), but zoom in (to no less than 120 m) so that
+          // the two closest drones' markers overlap (centres >= 3.4 rem apart).
+          let dmin = Infinity;
+          for (let i = 0; i < pts.length; i++)
+            for (let j = i + 1; j < pts.length; j++)
+              dmin = Math.min(dmin, Math.hypot((pts[i].lat - pts[j].lat) * kLat, (pts[i].lon - pts[j].lon) * kLon));
+          const sepSpan = Number.isFinite(dmin) ? (Math.max(dmin, 0.5) / (3.4 * fs)) * H : Infinity;
+          let span = basemap ? Math.max(120, Math.min(260, sepSpan)) : 40;   // >= 120 m keeps buildings in view
           for (const p of pts) {
-            span = Math.max(span, 2 * Math.abs((p.lat - lat0) * M_PER_DEG_LAT) + 20,
-              (2 * Math.abs((p.lon - lon0) * mPerDegLon) + 20) * (H / W));
+            span = Math.max(span, 2 * Math.abs((p.lat - lat0) * kLat) + 20,
+              (2 * Math.abs((p.lon - lon0) * kLon) + 20) * (H / W));
           }
           const target = { lat0, lon0, mPerPx: span / H };
           view = view
@@ -136,10 +172,17 @@ export default function MapView({ latest, tracks, theme }: Props) {
                 mPerPx: view.mPerPx + (target.mPerPx - view.mPerPx) * 0.05 }
             : target;
         }
-        const v = view ?? { lat0: 0, lon0: 0, mPerPx: 0.1 };
-        const mPerDegLon = M_PER_DEG_LAT * Math.cos((v.lat0 * Math.PI) / 180);
-        project = (lat, lon) => [W / 2 + ((lon - v.lon0) * mPerDegLon) / v.mPerPx, H / 2 - ((lat - v.lat0) * M_PER_DEG_LAT) / v.mPerPx];
-        drawGrid(ctx, W, H, v.mPerPx, root, fs);
+        const v = view ?? (basemap ? { lat0: basemap.anchor.lat, lon0: basemap.anchor.lon, mPerPx: 2 } : { lat0: 0, lon0: 0, mPerPx: 0.1 });
+        const kLat = mPerDegLat(v.lat0 * RAD), kLon = mPerDegLon(v.lat0 * RAD);
+        project = (lat, lon) => [W / 2 + ((lon - v.lon0) * kLon) / v.mPerPx, H / 2 - ((lat - v.lat0) * kLat) / v.mPerPx];
+        drawGrid(ctx, W, H, v.mPerPx, root, fs, basemap ? () => {
+          // the world's basemap image: centred on the anchor, size_m wide, north up
+          const [ax, ay] = project(basemap.anchor.lat, basemap.anchor.lon);
+          const s = basemap.size_m / v.mPerPx;
+          ctx.globalAlpha = theme === 'dark' ? 0.82 : 1;
+          ctx.drawImage(basemap.img, ax - s / 2, ay - s / 2, s, s);
+          ctx.globalAlpha = 1;
+        } : null);
       }
 
       // Markers: fixed screen size whatever the zoom.
@@ -199,7 +242,7 @@ export default function MapView({ latest, tracks, theme }: Props) {
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [latest, tracks, fallback, mapboxReady, theme]);
+  }, [latest, tracks, fallback, mapboxReady, theme, basemap]);
 
   return (
     <div ref={wrap} className="map" aria-label="Map of drone positions">
@@ -212,9 +255,13 @@ export default function MapView({ latest, tracks, theme }: Props) {
       </div>
       {fallback && (
         <div className="map-badge" role="status">
-          <span aria-hidden="true">◇</span> Fallback map: no Mapbox token, local grid in metres
+          <span aria-hidden="true">◇</span>{' '}
+          {basemap
+            ? `Fallback map: no Mapbox token, simulated world "${basemap.name}" (our terrain + buildings)`
+            : 'Fallback map: no Mapbox token, local grid in metres'}
         </div>
       )}
+      {basemap && <div className="map-attribution">{basemap.attribution}</div>}
     </div>
   );
 }
@@ -229,22 +276,33 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-function drawGrid(ctx: CanvasRenderingContext2D, W: number, H: number, mPerPx: number, root: Element, fs: number) {
+function drawGrid(ctx: CanvasRenderingContext2D, W: number, H: number, mPerPx: number, root: Element, fs: number,
+  drawBase: (() => void) | null) {
   ctx.fillStyle = cssVar(root, '--map-bg');
   ctx.fillRect(0, 0, W, H);
+  if (drawBase) drawBase();
   // grid step: 1-2-5 sequence giving lines ~ 5 rem apart
   const target = (5 * fs) * mPerPx;
   const p = Math.pow(10, Math.floor(Math.log10(target)));
   const step = [1, 2, 5, 10].map((k) => k * p).find((s) => s >= target) ?? 10 * p;
   const px = step / mPerPx;
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = cssVar(root, '--map-grid');
-  ctx.beginPath();
-  for (let x = (W / 2) % px; x < W; x += px) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, H); }
-  for (let y = (H / 2) % px; y < H; y += px) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(W, Math.round(y) + 0.5); }
-  ctx.stroke();
-  // scale bar
+  if (!drawBase) {
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = cssVar(root, '--map-grid');
+    ctx.beginPath();
+    for (let x = (W / 2) % px; x < W; x += px) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, H); }
+    for (let y = (H / 2) % px; y < H; y += px) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(W, Math.round(y) + 0.5); }
+    ctx.stroke();
+  }
+  // scale bar (on a backing chip so it reads over imagery)
   const x0 = 1.2 * fs, y0 = H - 1.4 * fs;
+  if (drawBase) {
+    ctx.fillStyle = cssVar(root, '--map-tag-bg');
+    roundRect(ctx, x0 - 0.6 * fs, y0 - 1.3 * fs, px + 5.6 * fs, 2.0 * fs, 0.3 * fs);
+    ctx.fill();
+    roundRect(ctx, W - 2.6 * fs, 0.5 * fs, 2.0 * fs, 3.2 * fs, 0.3 * fs);
+    ctx.fill();
+  }
   ctx.strokeStyle = cssVar(root, '--text');
   ctx.lineWidth = 2;
   ctx.beginPath();

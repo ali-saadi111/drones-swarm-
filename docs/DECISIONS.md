@@ -103,7 +103,30 @@ Hard-to-reverse ones are marked **[review]** and listed under "Review me" in `ST
 - **Reason:** a demo venue network must never see, or inject into, the swarm's traffic.
 
 ## Data sources and licences
-To be filled in Phase 3 (terrain DEM, building footprints), once the world anchor is known.
+Read on 2026-12-10. Raw downloads live in `data/<world>/raw/` (git-ignored, re-fetched by
+`tools/fetch_world_data.py`); only scripts and the small YAML are committed. Generated worlds
+(`worlds/generated/`) and dashboard basemaps are built from them and also not committed.
+
+| Data | Product, version used | Source (API) | Licence / terms |
+|---|---|---|---|
+| Terrain | swissALTI3D, 2 m GeoTIFF, survey 2019 tiles | swisstopo STAC `ch.swisstopo.swissalti3d` | swisstopo OGD terms |
+| Imagery | SWISSIMAGE 10 cm product, 2 m asset, newest per tile | STAC `ch.swisstopo.swissimage-dop10` | swisstopo OGD terms |
+| Buildings | swissBUILDINGS3D 3.0 (2021), `Building_solid` | STAC `ch.swisstopo.swissbuildings3d_3_0` | swisstopo OGD terms |
+| Roads, rail, trees, forest, power, lamps | OpenStreetMap, fetched 2026-12-10 | Overpass API | ODbL 1.0 |
+
+**swisstopo** ([terms of use for free geodata, OGD](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices),
+and the [FSDI general terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi)): the data
+"may be used, distributed and made accessible", may be "enriched and processed and also used
+commercially"; "A reference to the source is mandatory", e.g. "©swisstopo" or "Federal Office of
+Topography swisstopo". The page adds that swissALTI3D (with Regio and swissEO) needs "a different
+source reference", worded in the product documentation; that documentation is German/French only
+and I did not find the wording, so we use "© swisstopo" for now (**Needs your eyes**, STATE.md).
+Fair use of the download services; no registration.
+**OpenStreetMap** ([copyright](https://www.openstreetmap.org/copyright)): ODbL; credit
+"© OpenStreetMap contributors" and make clear the data is under the Open Database License. A
+world built from OSM is a derived database: if we publish it, it must stay under ODbL.
+**Attribution text used** (dashboard map, world SDF header): "Terrain, imagery, buildings:
+© swisstopo · Roads, trees, power lines: © OpenStreetMap contributors (ODbL)".
 
 ---
 ## Section 0 defaults (you said "do what's recommended", 2026-12-09). Each is **[review]**.
@@ -234,3 +257,44 @@ To be filled in Phase 3 (terrain DEM, building footprints), once the world ancho
   `PX4_GZ_MODEL_NAME=drone_k`.
 - **Reason:** per-drone sensor topics (`/drone_k/camera/...`) need per-drone SDFs; PX4's own
   spawning would name models `x500_k` and share one topic name for every camera.
+
+### D-026 World: Langnau square re-framed from the data; one anchor for Gazebo and PX4  **[review]**
+- **Final centre:** 46.936753 N, 7.786329 E (LV95 2626476 / 1198465), ground 673.60 m (DEM).
+  `tools/frame_world.py` searched +-600 m around D-012's point for the 1.5 km square whose 50 m
+  cells are ~40 % built-up with the most relief: it moved 250 m south and 50 m west. The square
+  holds the town on the Emme valley floor in its northern half and farmland, forest and hills
+  (162 m of relief) in the south.
+- **One anchor:** `worlds/langnau.yaml anchor` -> the world SDF's `<spherical_coordinates>`
+  (lat, lon, elevation = DEM at the anchor, heading 0, ENU). PX4 v1.18 gets GPS from Gazebo's
+  NavSat sensor (`GZBridge::navSatCallback`, which also takes the first fix as its local
+  reference) and Commander sets home from GPS. `PX4_HOME_LAT/LON/ALT`, if set, make
+  `px4-rc.gzsim` *move the Gazebo world origin* (`set_spherical_coordinates` service) away from
+  our terrain, so `tools/swarm.sh` unsets them: the world SDF is the only source. Every drone's
+  GPS and home therefore come from the one anchor; checked at 3 points (STATE.md).
+- **Heights:** the DEM's orthometric height (LHN95, ~ above sea level) is Gazebo's `elevation`;
+  PX4's gz bridge reports it as both MSL and ellipsoid altitude, so the ~49 m geoid offset is
+  not modelled (SIM_VS_REALITY #15). Local frame: exact WGS84 ENU tangent plane at the anchor
+  (`tools/worldlib.py`), which is what Gazebo's NavSat uses (verified: identical to < 1 mm).
+  LV95 grid north differs from true north by ~0.25 deg here (3 m at 750 m), so data are
+  converted point by point, not shifted.
+- **Found:** gz-math 7's `SphericalCoordinates.spherical_from_local_position()` (the deprecated
+  LOCAL frame) is off by 200-1600 m at our points; `position_transform(LOCAL2 -> SPHERICAL)` is
+  right but returns radians. Tools must use LOCAL2 or our ECEF conversion.
+
+### D-027 World builder: config -> merged static meshes, two detail levels
+- **Choice:** `worlds/<name>.yaml` -> `tools/fetch_world_data.py` (STAC + Overpass) ->
+  `tools/build_world.py` -> `worlds/generated/<name>/{full,lite}/world.sdf` + OBJ meshes merged
+  per 300 m (full) / 750 m (lite) tile and per layer (terrain, walls, roofs, trunks, crowns, poles,
+  wires, roads, rail). New world = new YAML (+ `tools/frame_world.py` once to pick centre and
+  points); no code change. Detail level follows `sensor_mode` (lite sensors -> lite world).
+- **Full:** terrain mesh 3 m (DEM 2 m), real roof shapes from swissBUILDINGS3D solids,
+  4756 trees (9 m forest spacing). **Lite:** terrain 6 m, buildings as oriented boxes to mid-roof,
+  1229 trees (18 m spacing). Both keep power lines, rail contact wire, poles and street lamps
+  (thin objects are a sensor test case). Nothing was capped in either level (world.json `dropped`
+  is empty); every simplification is listed in world.json `simplified`.
+- **Why merged meshes, not heightmap + per-object models:** thousands of models would be
+  thousands of physics entities; a merged static mesh is one draw call and one collision shape
+  per tile, and GPU LiDAR and cameras see meshes reliably (Gazebo's ogre2 heightmap is not
+  guaranteed to be seen by GPU rays). Terrain is the collision surface; roads are visual ribbons.
+- **Tree placement** is seeded (fixed), forest from OSM polygons; buildings from the data are not
+  moved. Survey/launch spots are kept clear of trees and lamps.

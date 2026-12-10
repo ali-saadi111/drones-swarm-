@@ -7,7 +7,8 @@ sensor_mode: lite        # lite | full   (settings per mode in config/sensors.ya
                          # benchmark in docs/STATE.md. full: tools/swarm.sh --mode full
 mappers: all             # how many of the drones are mappers (camera + 3D LiDAR); "all" or a
                          # number. The rest are scouts (camera only). Drones 1..mappers map.
-world: default           # PX4 world under Tools/simulation/gz/worlds (Phase 3 brings our own)
-layout:
+world: langnau           # worlds/langnau.yaml (built by tools/build_world.py); or a PX4 world
+                         # name such as default (flat grid)
+layout:                  # used only on PX4's flat worlds; our worlds set launch_site
   spacing_m: 4.0         # grid spacing between spawn points
   columns: 3

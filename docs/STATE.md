@@ -1,21 +1,74 @@
 # STATE
 
-_Last updated: 2026-12-10 (Phase 2 done; Phase 3 World next)_
+_Last updated: 2026-12-10 (Phase 3 done; Phase 4 Weather, failures, comms next)_
 
 ## Where we are
-**Phase 2 — Multi-drone, sensors, thin dashboard: done.** N drones from one config value, each
-its own PX4 under `/drone_k`, flying together; camera + LiDAR + flight-controller sensors on rate
-with measured noise; foxglove_bridge chosen; projector dashboard live.
+**Phase 3 — World: done.** The swarm now flies in a 1.5 km square of real Swiss terrain at the
+edge of Langnau im Emmental: the town (1223 real buildings, streets, rail, lamps, power lines) in
+the north, fields, forest and hills in the south. Built from one YAML; Gazebo's geo-anchor and
+every drone's GPS/home agree to a few centimetres.
 
 | Phase | Status |
 |---|---|
 | 0 Setup prep | done |
 | 1 Environment | done: hover 3/3, GPU gate go |
-| 2 Multi-drone, sensors, dashboard | **done** (one item under review: D-023 lite default) |
-| 3 World | next |
-| 4–8 | not started |
+| 2 Multi-drone, sensors, dashboard | done (one item under review: D-023 lite default) |
+| 3 World | **done** (review: D-026 centre, D-027 builder) |
+| 4 Weather, failures, comms | next |
+| 5–8 | not started |
 
-## Phase 2 acceptance (2026-12-10)
+## Phase 3 acceptance (2026-12-10)
+
+| # | Criterion | Measured | Result |
+|---|---|---|---|
+| 1 | Mixed world from config | `worlds/langnau.yaml` → full + lite SDF, loads in ~1 s | pass |
+| 1 | RTF, lite world + lite sensors | 1 drone 1.00, 6 drones 0.95 | pass |
+| 1 | (info) full world + full sensors | 1 drone 1.00, 6 drones 0.57 (as D-023) | info |
+| 1 | 6-drone hover on Langnau, GUI on | 6/6, max alt err 0.146 m | pass |
+| 2 | PX4 GPS vs gz truth, 3 points | ≤ 0.015 m h, ≤ 0.041 m v (limit 2 m) | pass |
+| 3 | gz terrain vs DEM, 3 points | ≤ 0.031 m full, ≤ 0.091 m lite | pass |
+| 4 | Gazebo shots: town edge, country | 6 shots (full + lite), checked | pass |
+| 4 | Dashboard 1920×1080 both themes | fallback map on our data; axe 0 fails | pass |
+| 5 | Docs, demo checkpoint, commit | D-026, D-027, licences, SVR #12, #14–#19 | pass |
+
+### GPS vs Gazebo truth (full world; logs/phase3/…/survey_full.json)
+Truth = drone pose from Gazebo (+ the GPS antenna offset), turned into lat/lon by gz-math
+(cross-checked with our own WGS84 conversion: identical). PX4 = `vehicle_global_position`,
+mean over 10 s at rest; max = worst single sample. Limit 2 m.
+
+| Point | gz truth lat / lon / alt | PX4 lat / lon / alt | h err | v err | pass |
+|---|---|---|---|---|---|
+| junction | 46.9392554 / 7.7874771 / 675.832 | 46.9392554 / 7.7874771 / 675.839 | 0.006 | +0.007 | yes |
+| bldg corner | 46.9359366 / 7.7855556 / 670.302 | 46.9359366 / 7.7855558 / 670.261 | 0.010 | -0.041 | yes |
+| hilltop | 46.9315093 / 7.7788290 / 828.934 | 46.9315093 / 7.7788290 / 828.941 | 0.005 | +0.007 | yes |
+
+Max single-sample error: 0.038 m horizontal, 0.049 m vertical. Lite world: ≤ 0.015 / 0.022 m.
+
+### Terrain height vs the DEM (swissALTI3D 2 m)
+Gazebo ground under the drone (= drone height − its measured 0.013 m rest offset) against the DEM
+at the drone's true position. **Tolerance 0.3 m (full) / 0.5 m (lite):** the mesh is a linear
+interpolation between DEM posts 3 m / 6 m apart, and 95 % of all 2 m posts in the square lie
+within 0.26 m / 0.50 m of it (world.json `terrain_vs_dem`); the DEM itself is good to ~0.3–0.5 m.
+
+| Point | DEM (m) | full gz − DEM | lite gz − DEM | pass |
+|---|---|---|---|---|
+| junction | 675.64 | −0.017 | +0.005 | yes |
+| bldg corner | 672.21 (spawn 3–8 m off) | +0.025 | +0.017 | yes |
+| hilltop | 828.45 | −0.031 | −0.091 | yes |
+
+Whole square, mesh vs every DEM post: full RMS 0.13 m, p95 0.26, max 3.2 m (cliffs, river
+banks); lite RMS 0.23, p95 0.50, max 4.4 m.
+
+### Benchmark on Langnau (logs/bench/, headless, drones at rest, all sensors read)
+
+| Drones | Mode | RTF | CPU % | RAM GB | GPU % | VRAM GB | Cam / LiDAR rate (wall) |
+|---|---|---|---|---|---|---|---|
+| 1 | lite | 1.00 | 1.6 | 2.5 | 12 | 2.2 | 0.99 / 1.00 |
+| 6 | lite | 0.95 | 15.4 | 3.1 | 35 | 2.3 | 0.83 / 0.96 |
+| 1 | full | 1.00 | 3.2 | 3.3 | 37 | 2.4 | 0.95 / 0.99 |
+| 6 | full | 0.57 | 17.3 | 4.3 | 42 | 2.7 | 0.37 / 0.39 |
+
+## Phase 2 acceptance (kept) (2026-12-10)
 
 | # | Criterion | Measured | Result |
 |---|---|---|---|
@@ -67,6 +120,12 @@ browser runs on Windows and will differ**; checked from Windows only that the pa
 and the bridge port answer.
 
 ## What works
+- World pipeline: `tools/fetch_world_data.py`, `tools/frame_world.py`, `tools/build_world.py`
+  (`worlds/<name>.yaml` → `worlds/generated/<name>/{full,lite}/`), `tools/phase3_survey.sh`
+  (GPS + terrain check), `tools/gz_shots.sh` (Gazebo GUI pictures from set viewpoints).
+- `tools/swarm.sh --world NAME --spawn launch|survey`; default world in swarm.yaml (`langnau`);
+  `--world default` still gives PX4's flat grey world.
+- Dashboard fallback map draws the world's own aerial photo + building outlines, with data credits.
 - `tools/demo.sh` (Phase 2 demo, below); `tools/swarm.sh` (any N, mode, `--test hover`,
   `--dashboard`, `--with/--then CMD`); cleans up everything on exit or Ctrl-C.
 - `tools/swarm_config.py`: swarm.yaml + sensors.yaml → per-drone models, bridge list, swarm.json.
@@ -78,22 +137,50 @@ and the bridge port answer.
 
 ## What is broken / unverified
 - **Full sensor mode with 4–6 drones misses real time on this PC** (D-023; review it).
-- **Mapbox path unverified:** `dashboard/.env.local` does not exist, so only the fallback grid
-  map has been seen. The Mapbox code (satellite basemap, same markers) has never run.
+- **Mapbox path unverified:** `dashboard/.env.local` does not exist, so only the fallback map
+  (our own photo + buildings) has been seen. The Mapbox code (now centred on the anchor) has
+  never run.
+- One capture run (6 drones + GUI + screenshots + headless browser at once) failed the hover:
+  RTF fell, PX4 logged IMU timestamp errors and its battery failsafe started an RTL. The same
+  hover without the capture load passed 6/6 three times. Heavy recording during a flight can
+  starve the sim on this PC.
+- Trees, wires and the rail masts are modelled (positions partly invented: SIM_VS_REALITY
+  #17, #18); no sensor has been pointed at them yet (Phase 5).
+- swissALTI3D's own required source wording not found (English pages); we credit "© swisstopo".
 - Dashboard measured only in headless Chromium in WSL; not yet on the Windows projector browser.
 - The shot checker flags one element per card as overflowing by < 1 px at 1920×1080; nothing is
   visibly cut off in the screenshots.
 - Map markers are drawn on canvas, so axe does not check them; their colours have dark + white
   outlines by design, not by measurement.
-- Battery holds at 50 % and GPS has no noise (SIM_VS_REALITY #11, #12).
+- Battery holds at 50 %; GPS noise is only ~2 cm (SIM_VS_REALITY #11, #12; Phase 4).
 
 ## Resume
 ```bash
-cd ~/dev/swarmsim && ./setup/verify_setup.sh && tools/build_ws.sh && tools/swarm.sh --drones 4 --headless --test hover
+cd ~/dev/swarmsim && ./setup/verify_setup.sh && tools/build_ws.sh && tools/fetch_world_data.py langnau && tools/build_world.py langnau && tools/swarm.sh --drones 4 --headless --test hover
 ```
 Then, in Claude Code: `Continue from docs/STATE.md`.
 
-## Phase 2 demo checkpoint
+## Phase 3 demo checkpoint
+**One command** (inside Ubuntu-24.04, from `~/dev/swarmsim`), then open
+**http://localhost:3000** on Windows (F11 for full screen):
+```bash
+tools/demo.sh
+```
+**What appears:** the Gazebo window opens on the Langnau world: green hills, forest, a valley
+town with red roofs (lite mode shows the buildings as plain boxes). Six quadcopters stand in an
+open field at the edge of town. The dashboard map is our own aerial photo with building
+outlines, marked "Fallback map", credits at the bottom. All six take off, hold 5 m for 60 s,
+land. Ctrl-C stops everything. Pictures: `docs/screenshots/phase3/`.
+
+**Read aloud — what you're looking at:** "This is a real place: the edge of Langnau in the
+Emmental, built automatically from Swiss federal survey data: the ground to within a few
+centimetres, every building from the national 3D model, roads, forest, power lines and street
+lamps from OpenStreetMap. The simulator and the drones' GPS share one geographic anchor, so a
+drone's GPS position here is the real coordinate of that field. We checked it at a road junction,
+a building corner and a hilltop: the GPS agrees with the simulator's truth to within five
+centimetres."
+
+## Phase 2 demo checkpoint (kept)
 **One command** (inside Ubuntu-24.04, from `~/dev/swarmsim`), then open
 **http://localhost:3000** in a browser on Windows (F11 for full screen):
 ```bash
@@ -142,6 +229,10 @@ i7-13700F (24 threads), 32 GB RAM, RTX 3070 8 GB (driver 610.88), WSL 3.0.5 / WS
 WSL gets 24 GB / 22 processors / 16 GB swap (`.wslconfig`; the old file is `.wslconfig.bak-2026-12-09`).
 
 ## Review me (hard-to-reverse choices; overrule early)
+- **D-026 World centre** moved 250 m S / 50 m W of D-012 (data-driven framing); heights are
+  orthometric, geoid not modelled
+- **D-027 World builder**: merged static meshes, OSM instead of swissTLM3D, two detail levels
+  tied to `sensor_mode`
 - **D-023 Default sensor mode `lite`**: full mode holds real time only for 1 drone here
 - **D-006 foxglove_bridge** (measured; idles at ~8 % of a core)
 - D-022 Camera noise set as real pixel stddev (generator converts for Gazebo's shader)
@@ -152,7 +243,20 @@ WSL gets 24 GB / 22 processors / 16 GB swap (`.wslconfig`; the old file is `.wsl
 
 ## Needs your eyes
 - **Mapbox token:** put `NEXT_PUBLIC_MAPBOX_TOKEN=...` in `dashboard/.env.local`, then
-  `cd dashboard && npm run build`. Until then the dashboard shows the fallback grid.
+  `cd dashboard && npm run build`. Until then the dashboard shows the fallback map.
+- **Does the 3D world match the satellite map?** Once the token is in, run `tools/demo.sh` and
+  compare the Gazebo view with the Mapbox satellite map around the drones (same buildings, forest
+  edges, roads). Until then compare `docs/screenshots/phase3/gz_full_*.png` with
+  `data/langnau/overview.png` or map.geo.admin.ch at 46.9368 N 7.7863 E.
+- **swissALTI3D credit wording:** swisstopo asks for a product-specific source line for
+  swissALTI3D that I could not find in English; check the German product page and update the
+  attribution in `tools/build_world.py` if it differs from "© swisstopo".
+- **Phase 3 pictures** (also in `swarmsim-screenshots/phase3/` on the Windows side), checked:
+  overview from the south shows the whole square: forest-covered hills in front, the town with
+  red roofs behind; town edge shows conifers in front of the town; the drones shot shows all six
+  hovering over the open launch field with boxes (lite) beyond. Dashboard: photo map with 6 markers
+  in 2 columns, badge and credits readable in both themes. Not seen: the full world at street
+  level in motion; the terrain texture is blurry up close (2 m photo, SIM_VS_REALITY #19).
 - **Dashboard on the real projector browser** (Windows): open http://localhost:3000 during
   `tools/demo.sh` and check readability from the back of the room; screenshots are in
   `docs/screenshots/phase2/` (also `swarmsim-screenshots/phase2/` on the Windows side).

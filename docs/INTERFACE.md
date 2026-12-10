@@ -1,4 +1,4 @@
-# Interface (draft, Phase 2)
+# Interface (draft, Phase 3)
 
 What a drone looks like from ROS 2 and from the dashboard. Everything here is generated from
 `config/swarm.yaml` + `config/sensors.yaml` by `tools/swarm_config.py`; `k` is the drone number
@@ -61,3 +61,17 @@ Camera rates land at Gazebo's 4 ms physics step: 30 Hz is served as ~27.7 Hz.
 
 Only these topics are offered on the socket (bridge topic whitelist); raw sensor streams never
 leave the machine. Bridge: see DECISIONS D-006.
+
+## Worlds (Phase 3)
+- `worlds/<name>.yaml`: anchor (lat, lon, `alt: dem`), `size_m`, data collections, launch site,
+  survey points, `detail.full` / `detail.lite`. Building: `tools/fetch_world_data.py <name>` then
+  `tools/build_world.py <name>`.
+- `worlds/generated/<name>/<detail>/world.sdf` (+ `meshes/`), `world.json` (anchor, counts,
+  simplifications, launch poses for 10 drones, survey points with local x/y/spawn/terrain z,
+  `terrain_vs_dem`), `terrain_z.npy` (ground height grid).
+- `worlds/generated/<name>/dashboard/basemap.{jpg,json}`: 1 px/m picture + its lon/lat corners
+  and credits; served by the dashboard at `/world/basemap.json` and `/world/basemap.jpg` for the
+  world in the current `swarm.json`.
+- Local frame: ENU tangent plane at the anchor (Gazebo x = east, y = north, z = up, metres above
+  the anchor's elevation). `tools/worldlib.py` `Frame` converts lat/lon/alt and LV95 ⇄ local.
+- `swarm.json` gains `world`, `world_sdf`, `spawn`, `anchor`, `survey_points`.
