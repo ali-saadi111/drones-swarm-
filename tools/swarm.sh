@@ -6,6 +6,7 @@
 #   tools/swarm.sh [--drones N] [--mode lite|full] [--mappers all|M] [--headless]
 #                  [--test hover] [--hover-s S] [--hold SECONDS] [--feed] [--dashboard]
 #                  [--with CMD] [--then CMD] [--world W] [--spawn launch|survey]
+#                  [--env] [--scenario FILE] [--log] [--mount default|survey]
 #
 #   --test hover   all drones take off together, hover 30 s, land; exits 0 only if all pass
 #   --hold S       keep the sim up for S seconds (0 = until Ctrl-C), e.g. for the dashboard
@@ -14,11 +15,18 @@
 #   --dashboard    also serve the dashboard (production build, http://localhost:3000); implies --feed
 #   --with CMD     run CMD (bash -c) alongside the hover test, started as the drones take off
 #   --then CMD     run CMD (bash -c) once everything is up (after the test, if any); then stop
+#   --env          weather / failures / battery / comms (Phase 4): env_manager (/swarm/inject),
+#                  sensor_fx, battery_model, comms_relay, and a radio beacon on every drone
+#   --scenario F   run scenarios/F(.yaml) during a hover test (implies --env, --test hover, --log;
+#                  hover time from the file's flight.hover_s)
+#   --mount M      payload mount set (config/sensors.yaml mounts): survey = nadir camera and
+#                  push-broom LiDAR on the mappers (Phase 5 mapping)
+#   --log          record every drone (flight_log: CSV per drone in the run's log directory)
 #
 # Everything started is stopped on exit or Ctrl-C (tools/sim_common.sh). Logs: logs/swarm/<ts>/
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CFG_ARGS=(); TEST=""; HOLD=""; FEED=""; THEN=""; WITH=""; DASH=""; HOVER_S=30
+CFG_ARGS=(); TEST=""; HOLD=""; FEED=""; THEN=""; WITH=""; DASH=""; HOVER_S=30; ENV=""; SCEN=""; FLOG=""
 while (($#)); do
   case "$1" in
     --drones) CFG_ARGS+=(--drones "$2"); shift ;;
@@ -34,12 +42,22 @@ while (($#)); do
     --hover-s) HOVER_S="$2"; shift ;;
     --with) WITH="$2"; shift ;;
     --then) THEN="$2"; shift ;;
-    -h|--help) sed -n 2,22p "$0"; exit 0 ;;
+    --env) ENV=1 ;;
+    --mount) CFG_ARGS+=(--mount "$2"); shift ;;
+    --scenario) SCEN="$2"; ENV=1; FLOG=1; TEST=hover; shift ;;
+    --log) FLOG=1 ;;
+    -h|--help) sed -n 2,31p "$0"; exit 0 ;;
     *) echo "unknown option $1"; exit 2 ;;
   esac
   shift
 done
 
+if [ -n "$SCEN" ]; then
+  [ -f "$SCEN" ] || SCEN="$REPO/scenarios/${SCEN%.yaml}.yaml"
+  [ -f "$SCEN" ] || { echo "no scenario $SCEN"; exit 2; }
+  HOVER_S=$(python3 -c "import yaml,sys; print(int(yaml.safe_load(open(sys.argv[1])).get('flight',{}).get('hover_s',$HOVER_S)))" "$SCEN")
+fi
+[ -n "$ENV" ] && export SWARM_EFFECTS=1
 python3 "$REPO/tools/swarm_config.py" "${CFG_ARGS[@]}" || exit 1
 # shellcheck disable=SC1091
 source "$REPO/worlds/generated/swarm.env"
@@ -62,6 +80,8 @@ set +u
 source "$PX4_BUILD/rootfs/gz_env.sh"     # PX4's model/world/plugin paths and server config
 set -u
 export GZ_SIM_RESOURCE_PATH="$REPO/worlds/generated/models:$GZ_SIM_RESOURCE_PATH"
+export GZ_SIM_SYSTEM_PLUGIN_PATH="$REPO/build/gz_plugins:$GZ_SIM_SYSTEM_PLUGIN_PATH"   # SwarmEffects (wind, thrust)
+[ -f "$REPO/build/gz_plugins/libSwarmEffects.so" ] || sim_log "WARNING: SwarmEffects plugin not built (tools/build_px4.sh): no wind"
 WORLD_SDF="${SWARM_WORLD_SDF:-$PX4_GZ_WORLDS/$SWARM_WORLD.sdf}"
 # The world SDF's <spherical_coordinates> is the only geo-anchor (DECISIONS D-026): PX4's
 # px4-rc.gzsim would move the world origin if these were set.
@@ -93,10 +113,12 @@ for k in $(seq 1 "$SWARM_N"); do
   inst=$((k-1)); wd="$SWARM_WD/drone_$k"; mkdir -p "$wd"
   sim_start "px4_$k" bash -c "cd '$wd' && exec env PX4_SYS_AUTOSTART=4001 PX4_SIM_MODEL=gz_x500 \
     PX4_GZ_STANDALONE=1 PX4_GZ_WORLD='$SWARM_WORLD' PX4_GZ_MODEL_NAME=drone_$k \
-    PX4_UXRCE_DDS_NS=drone_$k GZ_IP=127.0.0.1 '$PX4_BUILD/bin/px4' -i $inst -d '$PX4_BUILD/etc'"
+    PX4_UXRCE_DDS_NS=drone_$k PX4_PARAM_SYS_FAILURE_EN=1 GZ_IP=127.0.0.1 \
+    '$PX4_BUILD/bin/px4' -i $inst -d '$PX4_BUILD/etc'"
 done
 for k in $(seq 1 "$SWARM_N"); do
   sim_wait_px4_ready 120 "px4_$k" "drone_$k" && sim_px4_params $((k-1)) || { sim_cleanup; exit 1; }
+  if [ -n "$ENV" ]; then sim_px4_params $((k-1)) "$REPO/config/px4_env_params.txt" || { sim_cleanup; exit 1; }; fi
 done
 
 sim_start_bridge bridges "${SWARM_BRIDGE_ARGS[@]}"
@@ -115,6 +137,21 @@ if [ -n "$DASH" ]; then
     t=$((t+1)); if ((t > 60)); then sim_log "dashboard did not start"; sim_cleanup; exit 1; fi; sleep 1; done
   sim_log "dashboard: http://localhost:3000 (from Windows too)"
 fi
+if [ -n "$ENV" ]; then
+  sim_start env_manager env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env env_manager --ros-args -p use_sim_time:=true
+  sim_start sensor_fx env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env sensor_fx --ros-args -p use_sim_time:=true
+  sim_start battery_model env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env battery_model --ros-args -p use_sim_time:=true
+  sim_start comms_relay env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env comms_relay --ros-args -p use_sim_time:=true
+  for k in $(seq 1 "$SWARM_N"); do
+    sim_start "beacon_$k" ros2 run swarmsim_autonomy beacon --ros-args -r __ns:=/drone_$k -p use_sim_time:=true
+  done
+  t=0; until ros2 service list 2>/dev/null | grep -q '^/swarm/inject$'; do
+    t=$((t+1)); if ((t > 60)); then sim_log "env_manager did not come up"; sim_cleanup; exit 1; fi; sleep 1; done
+  sim_log "environment up: /swarm/inject (ros2 run swarmsim_env inject <target> <action> [k=v ...])"
+fi
+if [ -n "$FLOG" ]; then
+  sim_start flight_log env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env flight_log --ros-args -p use_sim_time:=true -p out_dir:="$RUN_DIR"
+fi
 sim_log "swarm up"
 
 rc=0
@@ -128,6 +165,9 @@ if [ "$TEST" = hover ]; then
     pids+=($!)
   done
   wpid=""
+  if [ -n "$SCEN" ]; then
+    WITH="ros2 run swarmsim_env scenario '$SCEN' --ros-args -p use_sim_time:=true${WITH:+; $WITH}"
+  fi
   if [ -n "$WITH" ]; then
     RUN_DIR="$RUN_DIR" SWARM_N="$SWARM_N" bash -c "$WITH" >"$RUN_DIR/with.log" 2>&1 &
     wpid=$!
@@ -147,8 +187,9 @@ if [ -n "$THEN" ]; then
   RUN_DIR="$RUN_DIR" SWARM_N="$SWARM_N" bash -c "$THEN" || rc=1
 fi
 if [ -n "$HOLD" ]; then
-  if [ "$HOLD" = 0 ]; then sim_log "holding until Ctrl-C"; while true; do sleep 3600; done
-  else sim_log "holding ${HOLD}s"; sleep "$HOLD"; fi
+  # sleep in the background + wait, so Ctrl-C / SIGTERM reach the trap at once
+  if [ "$HOLD" = 0 ]; then sim_log "holding until Ctrl-C"; while true; do sleep 3600 & wait $!; done
+  else sim_log "holding ${HOLD}s"; sleep "$HOLD" & wait $!; fi
 fi
 
 if ! sim_cleanup; then rc=1; fi

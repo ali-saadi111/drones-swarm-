@@ -1,0 +1,8 @@
+# Phase 4 wind comparison: 8 m/s at 6.1 m from WSW, moderate Dryden turbulence, random gusts
+# (tools/phase4_wind.sh). Same flight as wind_off.yaml.
+name: wind_on
+flight: {hover_s: 90, altitude_m: 5}
+start: airborne
+events:
+  - "0s -> world: wind speed=8 dir=250 turb=moderate gust_rate=2 gust_amp=4 seed=3"
+  - "45s -> world: wind gust=5,250,3"

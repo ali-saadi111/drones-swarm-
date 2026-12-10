@@ -21,9 +21,9 @@ from rclpy.node import Node
 from rclpy.qos import (DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy,
                        qos_profile_sensor_data)
 from rclpy.serialization import deserialize_message
-from px4_msgs.msg import (BatteryStatus, SensorGps, VehicleAttitude, VehicleGlobalPosition,
+from px4_msgs.msg import (FailsafeFlags, BatteryStatus, SensorGps, VehicleAttitude, VehicleGlobalPosition,
                           VehicleLocalPosition, VehicleStatus)
-from sensor_msgs.msg import CompressedImage, Image, PointCloud2, PointField
+from sensor_msgs.msg import BatteryState, CompressedImage, Image, PointCloud2, PointField
 from std_msgs.msg import String
 
 PX4_QOS = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT, durability=DurabilityPolicy.TRANSIENT_LOCAL,
@@ -69,6 +69,9 @@ class DashboardFeed(Node):
                                    (T_LOCAL, VehicleLocalPosition, self.on_local), (T_ATT, VehicleAttitude, self.on_att),
                                    (T_BATT, BatteryStatus, self.on_batt), (T_GPS, SensorGps, self.on_gps)):
                 self.create_subscription(typ, f'{ns}/fmu/out/{topic}', lambda m, s=s, fn=fn: fn(s, m), PX4_QOS)
+            self.create_subscription(FailsafeFlags, f'{ns}/fmu/out/failsafe_flags', lambda m, s=s: self.on_fs(s, m), PX4_QOS)
+            # Phase 4: the swarmsim battery model (when tools/swarm.sh runs with --env) replaces PX4's SITL battery
+            self.create_subscription(BatteryState, f'{ns}/sim/battery', lambda m, s=s: self.on_model_batt(s, m), 10)
             self.pub_img[k] = self.create_publisher(CompressedImage, f'/dash/drone_{k}/image', qos_profile_sensor_data)
             self.create_subscription(Image, d['topics']['camera'], lambda b, k=k: self.on_image(k, b),
                                      qos_profile_sensor_data, raw=True)
@@ -103,8 +106,23 @@ class DashboardFeed(Node):
         self.seen(s, 'att')
         s['roll_deg'], s['pitch_deg'], s['yaw_deg'] = euler(m.q)
 
+    def on_fs(self, s, m):
+        self.seen(s, 'fs')
+        s['gnss_lost'] = bool(getattr(m, 'gnss_lost', False))
+        s['motor_failure'] = bool(m.fd_motor_failure)
+        s['pos_invalid'] = bool(m.global_position_invalid or m.local_position_invalid)
+
+    def on_model_batt(self, s, m):
+        self.seen(s, 'model_batt')
+        s['battery_pct'] = round(m.percentage * 100, 1)
+        s['voltage_v'] = finite(m.voltage)
+        s['current_a'] = finite(-m.current, 1)
+        s['battery_src'] = 'model'
+
     def on_batt(self, s, m):
         self.seen(s, 'batt')
+        if s.get('battery_src') == 'model' and time.monotonic() - s['rx'].get('model_batt', 0) < 2:
+            return                                                  # the model is the battery
         s['battery_pct'] = round(m.remaining * 100, 1) if m.remaining >= 0 else None
         s['voltage_v'] = finite(m.voltage_v)
 
@@ -121,6 +139,7 @@ class DashboardFeed(Node):
             # age of the oldest essential stream: what the dashboard dims by
             ess = [rx.get(x) for x in ('status', 'global', 'local')]
             s['age_s'] = None if None in ess else round(now - min(ess), 2)
+            s['gps_age_s'] = round(now - rx['gps'], 2) if 'gps' in rx else None
             drones.append(s)
         t = self.get_clock().now().nanoseconds * 1e-9
         self.pub_tel.publish(String(data=json.dumps({'t': round(t, 2), 'mode': self.swarm['mode'],

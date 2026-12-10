@@ -1,21 +1,57 @@
 # STATE
 
-_Last updated: 2026-12-10 (Phase 3 done; Phase 4 Weather, failures, comms next)_
+_Last updated: 2026-12-10 (Phase 4 done; Phase 5 reference autonomy in progress)_
 
 ## Where we are
-**Phase 3 — World: done.** The swarm now flies in a 1.5 km square of real Swiss terrain at the
-edge of Langnau im Emmental: the town (1223 real buildings, streets, rail, lamps, power lines) in
-the north, fields, forest and hills in the south. Built from one YAML; Gazebo's geo-anchor and
-every drone's GPS/home agree to a few centimetres.
+**Phase 4 — Weather, failures, comms: done.** One service (`/swarm/inject`, also from scenario
+YAML and the dashboard's S panel) controls wind, weather, sensor/motor/battery failures and the
+radio. Every failure was checked by its effect, stock PX4 next to a SITL-only patched build
+(docs/FAILURES.md). Phase 5 (reference autonomy) code is written and its runs are in progress.
 
 | Phase | Status |
 |---|---|
 | 0 Setup prep | done |
 | 1 Environment | done: hover 3/3, GPU gate go |
 | 2 Multi-drone, sensors, dashboard | done (one item under review: D-023 lite default) |
-| 3 World | **done** (review: D-026 centre, D-027 builder) |
-| 4 Weather, failures, comms | next |
-| 5–8 | not started |
+| 3 World | done (review: D-026 centre, D-027 builder) |
+| 4 Weather, failures, comms | **done** (review: D-029 PX4 patch) |
+| 5 Reference autonomy | in progress |
+| 6–8 | not started |
+
+## Phase 4 acceptance (2026-12-10)
+
+| # | Criterion | Measured | Result |
+|---|---|---|---|
+| 1 | Wind, gusts, Dryden turbulence | hover error RMS 0.04 → 0.94 m, tilt 0.2 → 13° (docs/phase4_wind.md) | pass |
+| 2 | Rain/fog/light sensor-side only | `sensor_fx` stage; SIM_VS_REALITY #20 says no aero/electrical effect | pass |
+| 3 | Failure matrix by observed effect | stock: 10 of 18 cases have no effect (all acked); patched: all sensor cases take effect | pass |
+| 4 | Battery sag modelled | 4S pack model: 16.8 A hover, 16.8 → 15.6 V under load, ~18 min | pass |
+| 5 | Realistic GPS noise | gps_noise: std 0.73 / 0.85 m (E/N), 2.3 m up; 50 % 0.96 m, 95 % 1.73 m | pass (see note) |
+| 6 | Full motor loss, as is | flips, touchdown 1–3 s from 5 m, PX4 only `fd_critical_failure` | measured |
+| 7 | Radio within 10 % of configured | loss, delay, jitter, range, bandwidth, link down: 9/9 (below) | pass |
+| 8 | Isolation test | clean graph passes; a node reading drone_2 from drone_1 fails it | pass |
+| 9 | One control service, panel + YAML | `/swarm/inject`; dashboard S panel; `scenarios/*.yaml` | pass |
+| 10 | Demo: wind rises, drone 3 GPS lost | dashboard shows "GPS lost · failsafe", Descend (screenshot) | pass |
+
+GNSS note: a 5-minute hover holds ~5 correlation times of the 60 s model, so the sample spread
+is wide (simulated 5–95 %: std 0.49–1.19 m, lag-30 s autocorrelation −0.14…0.61; measured 0.2).
+A fast component of ~0.3 m in the measured error (lag-1 s 0.86 vs 0.97 expected) is likely the
+time offset between GPS fix and truth sample in the 20 Hz log; not resolved.
+
+Radio (`tools/phase4_comms.sh`, 4 drones hovering, 20 Hz × 200 B per drone to all):
+
+| Test | Measure | Configured (model) | Achieved | OK |
+|---|---|---|---|---|
+| base | loss | 0.109 (10 % + range term) | 0.107 | yes |
+| base | delay = latency + transmit | 87.4 ms | 89.3 ms | yes |
+| base | jitter | 15.0 ms | 14.9 ms | yes |
+| range (r50 6 m) | loss at 4–9 m | 0.493 | 0.492 | yes |
+| range | delay / jitter | 27.4 / 5.0 ms | 29.5 / 5.2 ms | yes |
+| bandwidth 64 kbps | per sender (offered 128) | ≤ 64 | 60.8 | yes |
+| link down (drone_2) | packets through drone_2 | 0 | 0 | yes |
+| link down | loss on the other links | 0.010 | 0.013 | yes |
+
+Delay runs ~2 ms over the model: the relay's 2 ms delivery timer plus two DDS hops.
 
 ## Phase 3 acceptance (2026-12-10)
 
@@ -134,6 +170,11 @@ and the bridge port answer.
 - `dashboard/`: Next.js 16 + TypeScript, production build, Inter self-hosted (@fontsource),
   dark/light (T), scale (+/−, saved), fallback map, `npm run shots|fps|bridge-compare`.
 - Phase 1 tools unchanged (`phase1_hover.sh`, `phase1_gpu_gate.sh`).
+- Phase 4: `tools/swarm.sh --env` (env_manager, sensor_fx, battery_model, comms_relay, beacons),
+  `--scenario FILE`, `--log` (flight_log CSVs), `ros2 run swarmsim_env inject <target> <action>`,
+  `failure_matrix`, `isolation_check`; `tools/build_px4.sh` (applies `patches/px4/`, rebuilds);
+  checks `tools/phase4_{failures,wind,comms,gnss,isolation}.sh`, `tools/phase4_all.sh`,
+  `tools/phase4_failures_doc.sh` (regenerates docs/FAILURES.md).
 
 ## What is broken / unverified
 - **Full sensor mode with 4–6 drones misses real time on this PC** (D-023; review it).
@@ -152,7 +193,10 @@ and the bridge port answer.
   visibly cut off in the screenshots.
 - Map markers are drawn on canvas, so axe does not check them; their colours have dark + white
   outlines by design, not by measurement.
-- Battery holds at 50 %; GPS noise is only ~2 cm (SIM_VS_REALITY #11, #12; Phase 4).
+- Battery and GNSS realism now exist but only with `--env` (pack model) and `gps_noise` (patched
+  build); default runs keep PX4's stock behaviour.
+- Rain/fog/light change sensor data only; wind is the only weather that moves the drone.
+- What PX4 does when the companion (autonomy) process dies mid-flight is not measured (D-016).
 
 ## Resume
 ```bash

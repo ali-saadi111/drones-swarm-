@@ -6,9 +6,9 @@
 // from tools/build_world.py, served by /world/basemap.*) or, for PX4's flat worlds, a grid in
 // metres, and says it is a fallback.
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import type { Frame, Track } from '@/lib/telemetry';
+import type { Frame, MapPreview, Track } from '@/lib/telemetry';
 import { interpolate } from '@/lib/telemetry';
-import { droneColor, droneInk, HEIGHT_MAX_M, HEIGHT_STOPS, staleOpacity } from '@/lib/design';
+import { droneColor, droneInk, heightColor, HEIGHT_MAX_M, HEIGHT_STOPS, staleOpacity } from '@/lib/design';
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || '';
 // metres per degree at latitude phi (WGS84 series; cm-level over a few km)
@@ -25,6 +25,7 @@ type Props = {
   latest: MutableRefObject<Frame | null>;
   tracks: MutableRefObject<Map<number, Track>>;
   theme: 'dark' | 'light';
+  preview?: MutableRefObject<MapPreview | null>;
 };
 
 type View = { lat0: number; lon0: number; mPerPx: number };
@@ -33,7 +34,7 @@ function cssVar(el: Element, name: string) {
   return getComputedStyle(el).getPropertyValue(name).trim();
 }
 
-export default function MapView({ latest, tracks, theme }: Props) {
+export default function MapView({ latest, tracks, theme, preview }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const mapDiv = useRef<HTMLDivElement>(null);
@@ -185,6 +186,40 @@ export default function MapView({ latest, tracks, theme }: Props) {
         } : null);
       }
 
+      // Phase 5 map preview (ground station): survey area, photo footprints, occupied cells by height.
+      const mp = preview?.current;
+      if (mp) {
+        const kLa = mPerDegLat(mp.reference.lat * RAD), kLo = mPerDegLon(mp.reference.lat * RAD);
+        const en = (e: number, n: number) => project(mp.reference.lat + n / kLa, mp.reference.lon + e / kLo);
+        const poly = (pts: [number, number][]) => {
+          ctx.beginPath();
+          pts.forEach(([e, n], i) => { const [x, y] = en(e, n); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+          ctx.closePath();
+        };
+        for (const [k, fp] of mp.footprints) {
+          poly(fp);
+          ctx.fillStyle = droneColor(k);
+          ctx.globalAlpha = 0.07;
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        const [x0] = en(0, 0), [x1] = en(mp.cell_m, 0);
+        const c = Math.max(1.5, Math.abs(x1 - x0));
+        for (const [e, n, u] of mp.points) {
+          const [x, y] = en(e, n);
+          ctx.fillStyle = heightColor(u + 8);    // ENU u is ~ -8..+30 m here; ramp is 0..30 m
+          ctx.fillRect(x - c / 2, y - c / 2, c, c);
+        }
+        if (mp.area) {
+          poly(mp.area);
+          ctx.setLineDash([0.5 * fs, 0.35 * fs]);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
       // Markers: fixed screen size whatever the zoom.
       const r = 1.05 * fs;
       ctx.font = `600 ${Math.round(1.05 * fs)}px Inter, system-ui, sans-serif`;
@@ -242,7 +277,7 @@ export default function MapView({ latest, tracks, theme }: Props) {
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [latest, tracks, fallback, mapboxReady, theme, basemap]);
+  }, [latest, tracks, fallback, mapboxReady, theme, basemap, preview]);
 
   return (
     <div ref={wrap} className="map" aria-label="Map of drone positions">

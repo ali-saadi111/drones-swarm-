@@ -29,3 +29,4 @@ __pycache__/
 .DS_Store
 # raw and derived geodata (tools/fetch_world_data.py, tools/build_world.py)
 data/
+build/

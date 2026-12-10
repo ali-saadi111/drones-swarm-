@@ -27,6 +27,10 @@ SIM_PATTERNS=(
   "swarmsim_bringup/sensor_rates"
   "swarmsim_bringup/sensor_check"
   "swarmsim_bringup/dashboard_feed"
+  "lib/swarmsim_env/"
+  "lib/swarmsim_autonomy/"
+  "lib/swarmsim_gcs/"
+  "octomap_server/octomap"
   "foxglove_bridge"
   "rosbridge_websocket"
   "rosapi_node"
@@ -109,7 +113,7 @@ sim_wait_px4_ready() {   # [limit_s] [log name] [namespace]: wait for PX4's DDS 
 }
 
 sim_px4_params() {   # [instance]: apply config/px4_sitl_params.txt through PX4's own param client
-  local inst="${1:-0}" file="$REPO/config/px4_sitl_params.txt" xml="$PX4_BUILD/parameters.xml" name value
+  local inst="${1:-0}" file="${2:-$REPO/config/px4_sitl_params.txt}" xml="$PX4_BUILD/parameters.xml" name value
   while read -r name value _; do
     [[ -z "$name" || "$name" == \#* ]] && continue
     if ! grep -q "<parameter [^>]*name=\"$name\"" "$xml"; then

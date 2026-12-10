@@ -1,0 +1,7 @@
+# The one control point for weather, failures, battery and comms (Phase 4). See docs/INTERFACE.md.
+string target     # "all", "drone_3", "world"
+string action     # e.g. wind, gps_loss, gps_restore, motor_off, thrust, camera_drop, comms_down, ...
+string args       # key=value pairs, e.g. "speed=8 dir=270 turb=moderate"
+---
+bool ok
+string message    # what was done, or why not

@@ -1,0 +1,268 @@
+diff --git a/src/modules/simulation/gz_bridge/CMakeLists.txt b/src/modules/simulation/gz_bridge/CMakeLists.txt
+index a58967f881..efeb89f28d 100644
+--- a/src/modules/simulation/gz_bridge/CMakeLists.txt
++++ b/src/modules/simulation/gz_bridge/CMakeLists.txt
+@@ -74,6 +74,7 @@ if (gz-transport_FOUND)
+ 			drivers_magnetometer
+ 			drivers_rangefinder
+ 			drivers_barometer
++			failure_injection
+ 			mixer_module
+ 			px4_work_queue
+ 			${GZ_TRANSPORT_TARGET}
+diff --git a/src/modules/simulation/gz_bridge/GZBridge.cpp b/src/modules/simulation/gz_bridge/GZBridge.cpp
+index 21279f04a8..a9e6fbdb4b 100644
+--- a/src/modules/simulation/gz_bridge/GZBridge.cpp
++++ b/src/modules/simulation/gz_bridge/GZBridge.cpp
+@@ -399,13 +399,37 @@ void GZBridge::magnetometerCallback(const gz::msgs::Magnetometer &msg)
+ 	// FIXME: once we're on jetty or later
+ 	// The magnetometer plugin publishes in units of gauss and in a weird left handed coordinate system
+ 	// https://github.com/gazebosim/gz-sim/pull/2460
+-	_px4_mag.update(timestamp, -msg.field_tesla().y(), -msg.field_tesla().x(), msg.field_tesla().z());
++	matrix::Vector3f m(-msg.field_tesla().y(), -msg.field_tesla().x(), msg.field_tesla().z());
++
++	// swarmsim patch: failure injection (off = no data, stuck = last value repeated)
++	_failure_config.update();
++	const auto mode = _failure_config.mode(failure_injection_s::FAILURE_UNIT_SENSOR_MAG, 1);
++
++	if (mode == failure_injection::Mode::Off) { return; }
++
++	if (mode == failure_injection::Mode::Stuck && _mag_hold_valid) { m = _mag_hold; }
++
++	else { _mag_hold = m; _mag_hold_valid = true; }
++
++	_px4_mag.update(timestamp, m(0), m(1), m(2));
+ }
+ 
+ void GZBridge::airPressureCallback(const gz::msgs::FluidPressure &msg)
+ {
+ 	_px4_baro.set_temperature(_temperature); // this will be static if no airspeed sensor is on the model.
+-	_px4_baro.update(hrt_absolute_time(), msg.pressure());
++	// swarmsim patch: failure injection (off / stuck)
++	_failure_config.update();
++	const auto mode = _failure_config.mode(failure_injection_s::FAILURE_UNIT_SENSOR_BARO, 1);
++
++	if (mode == failure_injection::Mode::Off) { return; }
++
++	float p = msg.pressure();
++
++	if (mode == failure_injection::Mode::Stuck && PX4_ISFINITE(_baro_hold)) { p = _baro_hold; }
++
++	else { _baro_hold = p; }
++
++	_px4_baro.update(hrt_absolute_time(), p);
+ }
+ 
+ void GZBridge::airspeedCallback(const gz::msgs::AirSpeed &msg)
+@@ -441,14 +465,34 @@ void GZBridge::imuCallback(const gz::msgs::IMU &msg)
+ 					     msg.linear_acceleration().y(),
+ 					     msg.linear_acceleration().z()));
+ 
+-	_px4_accel.update(timestamp, accel_b.X(), accel_b.Y(), accel_b.Z());
++	// swarmsim patch: failure injection for accel and gyro (off / stuck)
++	_failure_config.update();
++	const auto accel_mode = _failure_config.mode(failure_injection_s::FAILURE_UNIT_SENSOR_ACCEL, 1);
++	const auto gyro_mode = _failure_config.mode(failure_injection_s::FAILURE_UNIT_SENSOR_GYRO, 1);
++	matrix::Vector3f a(accel_b.X(), accel_b.Y(), accel_b.Z());
++
++	if (accel_mode == failure_injection::Mode::Stuck && _accel_hold_valid) { a = _accel_hold; }
++
++	else { _accel_hold = a; _accel_hold_valid = true; }
++
++	if (accel_mode != failure_injection::Mode::Off) {
++		_px4_accel.update(timestamp, a(0), a(1), a(2));
++	}
+ 
+ 	gz::math::Vector3d gyro_b = q_FLU_to_FRD.RotateVector(gz::math::Vector3d(
+ 					    msg.angular_velocity().x(),
+ 					    msg.angular_velocity().y(),
+ 					    msg.angular_velocity().z()));
+ 
+-	_px4_gyro.update(timestamp, gyro_b.X(), gyro_b.Y(), gyro_b.Z());
++	matrix::Vector3f g(gyro_b.X(), gyro_b.Y(), gyro_b.Z());
++
++	if (gyro_mode == failure_injection::Mode::Stuck && _gyro_hold_valid) { g = _gyro_hold; }
++
++	else { _gyro_hold = g; _gyro_hold_valid = true; }
++
++	if (gyro_mode != failure_injection::Mode::Off) {
++		_px4_gyro.update(timestamp, g(0), g(1), g(2));
++	}
+ }
+ 
+ void GZBridge::poseInfoCallback(const gz::msgs::Pose_V &msg)
+@@ -696,6 +740,26 @@ void GZBridge::navSatCallback(const gz::msgs::NavSat &msg)
+ 	// Apply noise model (based on ublox F9P)
+ 	addGpsNoise(latitude, longitude, altitude, vel_north, vel_east, vel_down);
+ 
++	// swarmsim patch: optional GNSS error model on top (SIM_GPS_HSTD > 0)
++	const float gnss_dt = (_gnss_last > 0) ? math::constrain((timestamp - _gnss_last) * 1e-6f, 0.f, 1.f) : 0.f;
++	_gnss_last = timestamp;
++	applyGnssModel(latitude, longitude, altitude, gnss_dt);
++
++	// swarmsim patch: failure injection. off = receiver silent, stuck = last fix repeated,
++	// wrong = position jumps SIM_GPS_JUMP metres north-east while the fix stays "good".
++	_failure_config.update();
++	const auto gps_mode = _failure_config.mode(failure_injection_s::FAILURE_UNIT_SENSOR_GPS, 1);
++
++	if (gps_mode == failure_injection::Mode::Off) {
++		return;
++	}
++
++	if (gps_mode == failure_injection::Mode::Wrong) {
++		const double jump = (double)_sim_gps_jump.get() / sqrt(2.0);
++		latitude += math::degrees(jump / CONSTANTS_RADIUS_OF_EARTH);
++		longitude += math::degrees(jump / (CONSTANTS_RADIUS_OF_EARTH * cos(math::radians(latitude))));
++	}
++
+ 	// Device ID
+ 	device::Device::DeviceId id{};
+ 	id.devid_s.bus_type = device::Device::DeviceBusType::DeviceBusType_SIMULATION;
+@@ -751,9 +815,55 @@ void GZBridge::navSatCallback(const gz::msgs::NavSat &msg)
+ 	sensor_gps.vel_ned_valid = true;
+ 	sensor_gps.satellites_used = _sim_gps_used.get();
+ 
++	// swarmsim patch: report the configured accuracy when the GNSS model is on
++	if (_sim_gps_hstd.get() > 0.f && sensor_gps.fix_type >= 3) {
++		sensor_gps.eph = math::max(sensor_gps.eph, _sim_gps_hstd.get());
++		sensor_gps.epv = math::max(sensor_gps.epv, _sim_gps_vstd.get());
++		sensor_gps.hdop = math::max(sensor_gps.hdop, _sim_gps_hstd.get() / 1.5f);
++		sensor_gps.vdop = math::max(sensor_gps.vdop, _sim_gps_vstd.get() / 1.5f);
++	}
++
++	if (gps_mode == failure_injection::Mode::Stuck) {
++		if (_gps_stuck_valid) {
++			const sensor_gps_s fresh = sensor_gps;
++			sensor_gps = _gps_stuck;
++			sensor_gps.timestamp = fresh.timestamp;
++			sensor_gps.timestamp_sample = fresh.timestamp_sample;
++		}
++
++	} else {
++		_gps_stuck = sensor_gps;
++		_gps_stuck_valid = true;
++	}
++
+ 	_sensor_gps_pub.publish(sensor_gps);
+ }
+ 
++void GZBridge::applyGnssModel(double &latitude, double &longitude, double &altitude, float dt)
++{
++	// swarmsim patch. First-order Gauss-Markov error per axis: x += -x/tau*dt + sigma*sqrt(2*dt/tau)*w,
++	// stationary standard deviation sigma (SIM_GPS_HSTD per horizontal axis, SIM_GPS_VSTD vertical),
++	// correlation time SIM_GPS_TAU. Models the slowly wandering error of an uncorrected GNSS fix.
++	const float hstd = _sim_gps_hstd.get();
++
++	if (hstd <= 0.f || dt <= 0.f) {
++		_gnss_n = _gnss_e = _gnss_d = 0.f;
++		return;
++	}
++
++	const float tau = math::max(_sim_gps_tau.get(), 1.f);
++	const float vstd = _sim_gps_vstd.get();
++	const float a = dt / tau;
++	const float b = sqrtf(2.f * a);
++	_gnss_n += -_gnss_n * a + hstd * b * generate_wgn();
++	_gnss_e += -_gnss_e * a + hstd * b * generate_wgn();
++	_gnss_d += -_gnss_d * a + vstd * b * generate_wgn();
++
++	latitude += math::degrees((double)_gnss_n / CONSTANTS_RADIUS_OF_EARTH);
++	longitude += math::degrees((double)_gnss_e / (CONSTANTS_RADIUS_OF_EARTH * cos(math::radians(latitude))));
++	altitude -= (double)_gnss_d;
++}
++
+ void GZBridge::laserScantoLidarSensorCallback(const gz::msgs::LaserScan &msg)
+ {
+ 	_px4_rangefinder.set_min_distance(static_cast<float>(msg.range_min()));
+diff --git a/src/modules/simulation/gz_bridge/GZBridge.hpp b/src/modules/simulation/gz_bridge/GZBridge.hpp
+index 93183ef1f7..fc3be9a418 100644
+--- a/src/modules/simulation/gz_bridge/GZBridge.hpp
++++ b/src/modules/simulation/gz_bridge/GZBridge.hpp
+@@ -56,6 +56,7 @@
+ #include <uORB/Subscription.hpp>
+ #include <uORB/SubscriptionInterval.hpp>
+ #include <uORB/topics/parameter_update.h>
++#include <lib/failure_injection/FailureInjection.hpp>  // swarmsim patch
+ #include <uORB/topics/differential_pressure.h>
+ #include <uORB/topics/sensor_gps.h>
+ #include <uORB/topics/sensor_optical_flow.h>
+@@ -197,6 +198,18 @@ private:
+ 	const float _vel_noise_density = 0.2f;      // Velocity noise process density
+ 	const float _vel_markov_time = 0.85f;       // Velocity Markov process coefficient
+ 
++	// swarmsim patch: failure injection for the sensors this bridge publishes, and an optional
++	// GNSS error model (first-order Gauss-Markov per axis, set by SIM_GPS_HSTD/VSTD/TAU).
++	void applyGnssModel(double &latitude, double &longitude, double &altitude, float dt);
++	failure_injection::Config _failure_config;
++	sensor_gps_s _gps_stuck{};
++	bool _gps_stuck_valid{false};
++	matrix::Vector3f _accel_hold{}, _gyro_hold{}, _mag_hold{};
++	float _baro_hold{NAN};
++	bool _accel_hold_valid{false}, _gyro_hold_valid{false}, _mag_hold_valid{false};
++	float _gnss_n{0.f}, _gnss_e{0.f}, _gnss_d{0.f};
++	hrt_abstime _gnss_last{0};
++
+ 	DEFINE_PARAMETERS(
+ 		(ParamInt<px4::params::SIM_GPS_USED>) _sim_gps_used,
+ 		(ParamInt<px4::params::SIM_GZ_EN_LIDAR>) _sim_gz_en_lidar,
+@@ -206,6 +219,10 @@ private:
+ 		(ParamInt<px4::params::SIM_GZ_EN_ODOM>) _sim_gz_en_odom,
+ 		(ParamInt<px4::params::SIM_GZ_EN_GPS>) _sim_gz_en_gps,
+ 		(ParamInt<px4::params::SIM_GZ_EN_IMU>) _sim_gz_en_imu,
+-		(ParamInt<px4::params::SIM_GZ_EN_MAG>) _sim_gz_en_mag
++		(ParamInt<px4::params::SIM_GZ_EN_MAG>) _sim_gz_en_mag,
++		(ParamFloat<px4::params::SIM_GPS_HSTD>) _sim_gps_hstd,
++		(ParamFloat<px4::params::SIM_GPS_VSTD>) _sim_gps_vstd,
++		(ParamFloat<px4::params::SIM_GPS_TAU>) _sim_gps_tau,
++		(ParamFloat<px4::params::SIM_GPS_JUMP>) _sim_gps_jump
+ 	)
+ };
+diff --git a/src/modules/simulation/gz_bridge/parameters.yaml b/src/modules/simulation/gz_bridge/parameters.yaml
+index cc8ccb6048..1c86c91e49 100644
+--- a/src/modules/simulation/gz_bridge/parameters.yaml
++++ b/src/modules/simulation/gz_bridge/parameters.yaml
+@@ -74,6 +74,44 @@ parameters:
+         1: Enabled
+       default: 1
+       reboot_required: true
++    SIM_GPS_HSTD:
++      description:
++        short: swarmsim GNSS model, horizontal error per axis (1 sigma)
++        long: 0 = stock PX4 noise only. Otherwise a Gauss-Markov error with this standard deviation
++          is added to each horizontal axis and reported in eph (swarmsim patch).
++      type: float
++      unit: m
++      min: 0
++      max: 100
++      decimal: 2
++      default: 0
++    SIM_GPS_VSTD:
++      description:
++        short: swarmsim GNSS model, vertical error (1 sigma)
++      type: float
++      unit: m
++      min: 0
++      max: 100
++      decimal: 2
++      default: 0
++    SIM_GPS_TAU:
++      description:
++        short: swarmsim GNSS model, error correlation time
++      type: float
++      unit: s
++      min: 1
++      max: 3600
++      decimal: 1
++      default: 60
++    SIM_GPS_JUMP:
++      description:
++        short: swarmsim GPS 'wrong' failure, size of the position jump
++      type: float
++      unit: m
++      min: 0
++      max: 10000
++      decimal: 1
++      default: 50
+ - group: UAVCAN
+   definitions:
+     SIM_GZ_EN:

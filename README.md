@@ -6,13 +6,23 @@ over uXRCE-DDS, with a Next.js mission-control dashboard.
 
 Scope: mapping, surveying and cooperative swarm flight.
 
-**Status:** Phase 3 (world) done. See `docs/STATE.md`.
+**Status:** Phase 4 (weather, failures, comms) done; Phase 5 (reference autonomy) in progress. See `docs/STATE.md`.
 
 ## Setup
 1. Windows side: `docs/SETUP_WINDOWS.md`
 2. Inside WSL2 Ubuntu 24.04: `./setup/bootstrap.sh`, then `./setup/verify_setup.sh`
 3. Build PX4 SITL and the ROS 2 workspace:
    `(cd external/PX4-Autopilot && make px4_sitl)` and `tools/build_ws.sh`
+
+## Phase 4: weather, failures, radio
+- `tools/swarm.sh --env` adds the environment: `/swarm/inject` (one control point), the sensor
+  weather/drop stage, the battery pack model and the drone-to-drone radio relay.
+  `ros2 run swarmsim_env inject drone_3 gps_loss`, `inject world wind speed=8 turb=moderate`.
+- `tools/swarm.sh --dashboard --scenario demo_wind_gps`: the Phase 4 demo (press S on the
+  dashboard for the scenario panel).
+- `tools/build_px4.sh`: applies the SITL-only patch in `patches/px4/` (DECISIONS D-029) and
+  rebuilds PX4; without it GPS/baro/mag/IMU failure injection is acked but does nothing.
+- What each failure does: `docs/FAILURES.md`. Checks: `tools/phase4_*.sh`.
 
 ## Phase 3: the world
 - `worlds/langnau.yaml`: a 1.5 km square at the edge of Langnau im Emmental (CH): town blocks,

@@ -42,10 +42,15 @@ def camera_sdf_stddev(pixel_stddev):
     return round((pixel_stddev / k) ** (1 / 2.1), 5)
 
 
-def camera_sdf(k, c):
+def pose_str(m):
+    r, p, y = [round(math.radians(v), 6) for v in m['rpy_deg']]
+    return ' '.join(str(v) for v in (*m['xyz'], r, p, y))
+
+
+def camera_sdf(k, c, mount):
     return f"""
     <link name="camera_link">
-      <pose relative_to="base_link">0.12 0 0.05 0 0 0</pose>
+      <pose relative_to="base_link">{pose_str(mount)}</pose>
       <inertial><mass>0.001</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <sensor name="rgb_camera" type="camera">
         <gz_frame_id>drone_{k}/camera_link</gz_frame_id>
@@ -65,11 +70,11 @@ def camera_sdf(k, c):
     <joint name="camera_joint" type="fixed"><parent>base_link</parent><child>camera_link</child></joint>"""
 
 
-def lidar_sdf(k, l):
+def lidar_sdf(k, l, mount):
     vmin, vmax = [round(v * 3.141592653589793 / 180.0, 6) for v in l['vfov_deg']]
     return f"""
     <link name="lidar_link">
-      <pose relative_to="base_link">0 0 0.12 0 0 0</pose>
+      <pose relative_to="base_link">{pose_str(mount)}</pose>
       <inertial><mass>0.001</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
       <sensor name="lidar_3d" type="gpu_lidar">
         <gz_frame_id>drone_{k}/lidar_link</gz_frame_id>
@@ -97,6 +102,7 @@ def main():
     ap.add_argument('--mappers')
     ap.add_argument('--world')
     ap.add_argument('--spawn', choices=['launch', 'survey'], default='launch')
+    ap.add_argument('--mount', help='payload mount set from config/sensors.yaml mounts (default: default)')
     a = ap.parse_args()
 
     swarm = yaml.safe_load(open(os.path.join(REPO, 'config', 'swarm.yaml')))
@@ -108,6 +114,9 @@ def main():
     if not 1 <= n <= 10:
         sys.exit('drones must be 1..10 (PX4 MAVLink ports are unique only up to 10 instances)')
     cfg = sensors['modes'][mode]
+    mount_name = a.mount or swarm.get('mount', 'default')
+    if mount_name not in sensors['mounts']:
+        sys.exit(f'unknown mount {mount_name!r} (config/sensors.yaml mounts)')
     world = a.world or swarm['world']
     world_info = None
     if os.path.exists(os.path.join(REPO, 'worlds', f'{world}.yaml')):
@@ -137,7 +146,12 @@ def main():
         name = f'drone_{k}'
         d = os.path.join(GEN, 'models', name)
         os.makedirs(d, exist_ok=True)
-        body = ''.join(camera_sdf(k, cfg['camera']) if s == 'camera' else lidar_sdf(k, cfg['lidar'])
+        # Phase 4 wind / thrust plugin, only when the environment runs (swarm.sh --env sets SWARM_EFFECTS=1)
+        effects = (f'    <plugin filename="SwarmEffects" name="swarmsim::SwarmEffects"><seed>{k}</seed></plugin>\n'
+                   if os.environ.get('SWARM_EFFECTS') == '1' else '')
+        # scouts keep the forward camera; the mount set applies to mappers
+        mnt = sensors['mounts'][mount_name if role == 'mapper' else 'default']
+        body = ''.join(camera_sdf(k, cfg['camera'], mnt['camera']) if s == 'camera' else lidar_sdf(k, cfg['lidar'], mnt['lidar'])
                        for s in sensors['roles'][role])
         open(os.path.join(d, 'model.sdf'), 'w').write(
             f"""<?xml version="1.0"?>
@@ -145,7 +159,7 @@ def main():
 <sdf version="1.9">
   <model name="{name}">
     <include merge="true"><uri>model://x500</uri></include>{body}
-  </model>
+{effects}  </model>
 </sdf>
 """)
         open(os.path.join(d, 'model.config'), 'w').write(
@@ -155,7 +169,7 @@ def main():
         if role == 'mapper':
             topics['lidar'] = f'/drone_{k}/lidar/points'
         drones.append({'id': k, 'name': name, 'instance': k - 1, 'sys_id': k, 'role': role,
-                       'pose': [x, y, z], 'topics': topics})
+                       'pose': [x, y, z], 'topics': topics, 'mount': mnt})
 
     bridge = ['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']
     for dr in drones:
@@ -164,7 +178,7 @@ def main():
             bridge.append(f"{dr['topics']['lidar']}@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked")
 
     out = {'drones': drones, 'mode': mode, 'world': world, 'world_sdf': world_sdf,
-           'spawn': a.spawn, 'sensors': cfg, 'bridge_args': bridge}
+           'spawn': a.spawn, 'sensors': cfg, 'mount': mount_name, 'bridge_args': bridge}
     if world_info:
         out['anchor'] = world_info['anchor']
         out['survey_points'] = world_info['survey_points'] if a.spawn == 'survey' else []

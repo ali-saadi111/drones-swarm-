@@ -8,6 +8,10 @@ const ICON: Record<Status['level'], string> = { ok: '✓', caution: '▲', criti
 
 export function droneStatus(d: Drone, ageS: number | null): Status {
   if (ageS == null || ageS > 5) return { level: 'critical', word: 'No data' };
+  // Phase 4: say why, from what PX4 itself reports (not from what was injected)
+  const gpsLost = d.gnss_lost || (d.gps_age_s != null && d.gps_age_s > 2);
+  if (d.motor_failure) return { level: 'critical', word: 'Motor failure' };
+  if (gpsLost) return { level: 'critical', word: d.failsafe ? 'GPS lost · failsafe' : 'GPS lost' };
   if (d.failsafe) return { level: 'critical', word: 'Failsafe' };
   if (d.battery_pct != null && d.battery_pct < 15) return { level: 'critical', word: 'Battery low' };
   if (ageS > 1.5) return { level: 'caution', word: `Stale ${ageS.toFixed(0)} s` };
@@ -43,12 +47,12 @@ export default function TelemetryCard({ d, ageS }: { d: Drone; ageS: number | nu
         <div className="figures">
           <div className="fig"><span className="label">Altitude</span><span className="value">{num(d.alt_m, 1)}<small> m</small></span></div>
           <div className="fig"><span className="label">Speed</span><span className="value">{num(d.speed_ms, 1)}<small> m/s</small></span></div>
-          <div className="fig"><span className="label">Battery</span><span className="value">{num(d.battery_pct, 0)}<small> %</small></span></div>
+          <div className="fig"><span className="label">Battery{d.battery_src === 'model' ? ' (model)' : ''}</span><span className="value">{num(d.battery_pct, 0)}<small> %</small></span></div>
         </div>
         <dl className="rows">
           <dt>Mode</dt><dd>{d.mode ?? '–'} · {d.armed ? 'armed' : 'disarmed'}</dd>
           <dt>GPS</dt><dd>{coord(d.lat, 'N', 'S')}, {coord(d.lon, 'E', 'W')}</dd>
-          <dt>Fix</dt><dd>{d.gps_fix != null && d.gps_fix >= 3 ? '3D' : d.gps_fix ? `${d.gps_fix}D` : 'none'} · {d.gps_sats ?? '–'} sats · {num(d.voltage_v, 1)} V</dd>
+          <dt>Fix</dt><dd>{d.gps_age_s != null && d.gps_age_s > 2 ? `no data ${num(d.gps_age_s, 0)} s` : d.gps_fix != null && d.gps_fix >= 3 ? '3D' : d.gps_fix ? `${d.gps_fix}D` : 'none'} · {d.gps_sats ?? '–'} sats · {num(d.voltage_v, 1)} V{d.current_a != null ? ` · ${num(d.current_a, 0)} A` : ''}</dd>
           <dt>Roll / pitch</dt><dd>{num(d.roll_deg, 1)}° / {num(d.pitch_deg, 1)}° · yaw {num(d.yaw_deg, 0)}°</dd>
           <dt>Data age</dt><dd>{num(ageS, 1)} s</dd>
         </dl>

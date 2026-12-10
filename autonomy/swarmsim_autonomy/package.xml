@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>swarmsim_autonomy</name>
+  <version>0.1.0</version>
+  <description>On-board autonomy. Rule: a node runs in its drone's namespace and reads only that drone's topics; other drones are reached only through radio/tx and radio/rx (checked by isolation_check).</description>
+  <maintainer email="swarmsim@example.com">swarmsim</maintainer>
+  <license>BSD-3-Clause</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>px4_msgs</exec_depend>
+  <exec_depend>swarmsim_interfaces</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>tf2_msgs</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

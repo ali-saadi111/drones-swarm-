@@ -19,4 +19,4 @@ set -u
 # px4_msgs: plain install (generated code; a build cannot switch to --symlink-install later).
 colcon build --packages-select px4_msgs --cmake-args -DCMAKE_BUILD_TYPE=Release
 # Our packages: symlinked, so Python edits take effect without a rebuild.
-colcon build --symlink-install --packages-skip px4_msgs
+colcon build --symlink-install --base-paths src ../autonomy --packages-skip px4_msgs   # autonomy/ = your packages (Phase 5)

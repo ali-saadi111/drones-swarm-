@@ -1,4 +1,4 @@
-# Interface (draft, Phase 3)
+# Interface (Phases 1-5)
 
 What a drone looks like from ROS 2 and from the dashboard. Everything here is generated from
 `config/swarm.yaml` + `config/sensors.yaml` by `tools/swarm_config.py`; `k` is the drone number
@@ -75,3 +75,111 @@ leave the machine. Bridge: see DECISIONS D-006.
 - Local frame: ENU tangent plane at the anchor (Gazebo x = east, y = north, z = up, metres above
   the anchor's elevation). `tools/worldlib.py` `Frame` converts lat/lon/alt and LV95 ⇄ local.
 - `swarm.json` gains `world`, `world_sdf`, `spawn`, `anchor`, `survey_points`.
+
+## Environment, failures and radio (Phase 4)
+
+| Name | Type | QoS | Rate | What |
+|---|---|---|---|---|
+| `/swarm/inject` (service) | `swarmsim_interfaces/srv/Inject` (target, action, args → ok, message) | services default | on call | the one control point: weather, failures, battery, comms; also from scenario YAML (`ros2 run swarmsim_env scenario FILE`) and the dashboard panel (S key) |
+| `/swarm/events` | `std_msgs/String` JSON | reliable, keep last 50 | per call | every call and its answer, plus battery events |
+| `/swarm/env_state` | `std_msgs/String` JSON | reliable, transient local (latched) | on change | wind, weather, per-drone gps/motor/comms/camera/lidar state |
+| `/drone_k/perception/camera/image` | `sensor_msgs/Image` | sensor data | as camera | camera after the weather/drop stage (`sensor_fx`); **use this one for autonomy** |
+| `/drone_k/perception/lidar/points` | `sensor_msgs/PointCloud2` | sensor data | as LiDAR | LiDAR after the weather/drop stage |
+| `/drone_k/sim/battery` | `sensor_msgs/BatteryState` | reliable, depth 10 | 1 Hz | the pack model's voltage, current, state of charge (custom, DECISIONS D-030) |
+| `/drone_k/radio/tx` | `swarmsim_interfaces/msg/RadioPacket` | reliable, keep last 500 | what you send | hand a packet to your radio (`dst` = `all` or `drone_j`) |
+| `/drone_k/radio/rx` | `swarmsim_interfaces/msg/RadioPacket` | reliable, keep last 500 | what arrives | packets from other drones after loss, latency, jitter, range and bandwidth (DECISIONS D-031) |
+| `/swarm/comms/stats` | `std_msgs/String` JSON | depth 10 | 1 Hz | relay counters per link |
+
+Inject actions (target `world`, `all` or `drone_k`): `wind`, `calm`, `rain`, `fog`, `light`,
+`clear`, `gps_loss`/`gps_restore`/`gps_stuck`/`gps_jump`/`gps_degrade`/`gps_noise`/`gps_clean`,
+`baro_loss`/`baro_restore`, `mag_loss`/`mag_restore`, `imu_loss`/`imu_stuck`/`imu_restore`,
+`motor_off` (`via=gz` stops the rotor in Gazebo, PX4 not told; `via=px4` PX4 failure injection),
+`motor_restore`, `thrust`/`thrust_restore`, `camera_drop`/`camera_restore`,
+`lidar_drop`/`lidar_restore`, `battery soc=`, `battery_drain x=`, `battery_reset`,
+`battery_fail`, `comms`, `comms_down`/`comms_up`, `param name= value=`,
+`px4_failure unit= type=`, `status`. What each does and whether it has an observable effect:
+`docs/FAILURES.md`.
+
+**Isolation rule.** A node in namespace `/drone_k` may subscribe only to `/drone_k/...`,
+`/clock`, `/parameter_events`, `/rosout`. Other drones are reached only through
+`radio/tx` → relay → `radio/rx`. The ground station (namespace `/gcs`) may read every drone's
+downlink (`map/scan`, `map/photo`, `autonomy/status`, `tf`, `tf_static`) and nothing else of
+theirs. `ros2 run swarmsim_env isolation_check` checks the live graph and greps `autonomy/` for
+hard-coded drone topics; exit 1 on any violation.
+
+## Frames and conversions
+
+| Frame | Axes | Origin | Used by |
+|---|---|---|---|
+| PX4 local (`vehicle_local_position`) | NED: x north, y east, z down | that drone's EKF origin (`ref_lat`, `ref_lon`, `ref_alt`, set where it armed) — **differs per drone** | PX4 topics and setpoints |
+| PX4 body | FRD: x forward, y right, z down | vehicle | `vehicle_attitude` q (FRD → NED, w x y z) |
+| Mission ENU / TF `map` | ENU: x east, y north, z up | mission `reference` lat/lon/alt (= world anchor for the Langnau missions, so it equals Gazebo's world frame) | radio heartbeats, plans, maps, photos footprints |
+| ROS body `drone_k/base_link` | FLU: x forward, y left, z up | vehicle | TF from the mapper |
+| `drone_k/camera_link`, `drone_k/lidar_link` | FLU (camera: optical axis = +x) | mount pose from `config/sensors.yaml` `mounts` | sensors |
+
+Conversions (all in `autonomy/swarmsim_autonomy/swarmsim_autonomy/geo.py`):
+- position ENU ⇄ NED: `(e, n, u) = (y_ned, x_ned, -z_ned)`; mission ENU of a PX4 local point =
+  ENU(EKF origin) + `(y, x, -z)`; ENU(EKF origin) from `ref_lat/ref_lon/ref_alt` with the exact
+  WGS84 tangent plane (`Enu`).
+- velocity: `(ve, vn, vu) = (vy, vx, -vz)`; a velocity setpoint sends `velocity = [vn, ve, ...]`.
+- attitude: `q_ENU_FLU = q(NED→ENU) · q_NED_FRD · q(FLU→FRD)` with q(NED→ENU) = π about
+  (1,1,0)/√2 and q(FLU→FRD) = π about x (`quat_ned_frd_to_enu_flu`, tested: level → level,
+  PX4 yaw 90° (east) → ENU yaw 0°, PX4 pitch +10° → FLU pitch −10°).
+- yaw: `yaw_enu = π/2 − yaw_ned` (PX4: from north, clockwise; ENU: from east, counter-clockwise).
+
+## Reference autonomy (Phase 5): `autonomy/`
+
+Two packages, built by `tools/build_ws.sh` (`colcon build --base-paths src ../autonomy`):
+`swarmsim_autonomy` (on board: `agent`, `mapper`, `beacon`) and `swarmsim_gcs` (ground station).
+Started by `tools/phase5_mission.sh` (inside `tools/swarm.sh --then`); `tools/phase5.sh` runs
+the acceptance set. Missions: `autonomy/missions/*.yaml` (survey, formation).
+
+Per drone k, namespace `/drone_k` (rates measured in the Phase 5 runs, docs/STATE.md):
+
+| Topic | Dir | Type | QoS | Rate | Node |
+|---|---|---|---|---|---|
+| `fmu/out/vehicle_local_position_v1`, `vehicle_status_v4`, `vehicle_attitude`, `vehicle_land_detected`, `vehicle_global_position` | in | px4_msgs | best effort, transient local, depth 1 | PX4 | agent, mapper |
+| `fmu/in/offboard_control_mode`, `fmu/in/trajectory_setpoint` | out | px4_msgs | same | 10 Hz | agent |
+| `fmu/in/vehicle_command` | out | px4_msgs | same | on change (mode, arm, land) | agent |
+| `sim/battery` | in | `sensor_msgs/BatteryState` | depth 10 | 1 Hz | agent |
+| `radio/tx`, `radio/rx` | out / in | `RadioPacket`, JSON heartbeat ≈ 250 B | reliable, depth 500 | 2 Hz | agent |
+| `autonomy/status` | out (downlink) | `std_msgs/String` JSON | depth 10 | 2 Hz | agent |
+| `perception/camera/image`, `perception/lidar/points` | in | Image, PointCloud2 | sensor data | 15 Hz, 5 Hz (lite) | mapper |
+| `tf` (`map` → `drone_k/base_link`), `tf_static` (mounts) | out (downlink) | `tf2_msgs/TFMessage` | depth 50 / transient local | 20 Hz | mapper |
+| `map/scan` | out (downlink) | `PointCloud2` in `drone_k/lidar_link`, voxel-thinned to the map resolution | depth 10 | 5 Hz while flying | mapper |
+| `map/photo` | out (downlink) | `std_msgs/String` JSON (file, ENU position, ground footprint) | depth 10 | one per photo | mapper |
+
+Heartbeat (radio, JSON): `k` id, `t` sim time, `p` ENU position (u = height above take-off),
+`v` ENU velocity, `st` state, `done` finished lanes, `q` queued lanes, `cur` [lane, fraction],
+`alloc` + `gen` (leader's re-allocation and its generation), `bat` state of charge.
+
+Ground station, namespace `/gcs`:
+
+| Topic | Type | Rate | What |
+|---|---|---|---|
+| `/gcs/tf`, `/gcs/tf_static`, `/gcs/cloud_in` | TF, PointCloud2 | as received | every drone's transforms and scans, merged for `octomap_server` |
+| `/gcs/octomap_binary`, `/gcs/octomap_full`, `/gcs/octomap_point_cloud_centers`, … | `octomap_msgs`, PointCloud2 | on update | octomap_server's own outputs (frame `map`) |
+| `/gcs/map_preview` | `std_msgs/String` JSON | 0.5 Hz | occupied cells thinned to 2 m (≤ 6000, highest per column kept), survey area, last 400 photo footprints, coverage, drone states; on the dashboard socket |
+| `/gcs/coverage` | `std_msgs/String` JSON | 0.5 Hz | covered fraction, photos, per drone |
+
+Outputs in the run folder: `images/drone_k/*.jpg` + one `.json` sidecar each (lat, lon, AMSL and
+above-take-off height, attitude, camera mount, intrinsics fx fy cx cy, sim time, ground
+footprint; position and attitude are PX4's estimate, not truth), `images/images_drone_k.csv`
+(file, lat, lon, alt, roll, pitch, yaw, t: the layout photogrammetry tools import),
+`map.bt` (OctoMap), `gcs_coverage.jsonl`, `gcs_coverage.png`, `gcs_final.json`.
+
+**Coverage.** Survey rectangle rasterised on a 1 m grid; a cell is covered when it lies inside
+the ground footprint of at least one photo (footprint = the image corners' rays from the
+estimated pose intersected with flat ground at the take-off height). Coverage = covered cells /
+cells in the rectangle. The acceptance compares the failure run against the run without failure.
+
+### Swapping in your own autonomy
+1. Make your package(s) under `autonomy/` (any ROS 2 build type); `tools/build_ws.sh` builds them.
+2. Run one node set per drone in its namespace: `--ros-args -r __ns:=/drone_k -p use_sim_time:=true`.
+   Use relative topic names (`fmu/in/...`, `radio/tx`); never `/drone_j/...` for another j.
+3. Offboard control needs `offboard_control_mode` + a setpoint at ≥ 2 Hz before and during
+   offboard; switch with `VEHICLE_CMD_DO_SET_MODE (1, 6)`, arm with
+   `VEHICLE_CMD_COMPONENT_ARM_DISARM (1)`, `target_system = k`.
+4. Talk to other drones only through `radio/tx` / `radio/rx`; expect loss and delay.
+5. Replace `tools/phase5_mission.sh`'s agent/mapper lines with yours (or write your own `--then`
+   script) and run `ros2 run swarmsim_env isolation_check` while it flies.

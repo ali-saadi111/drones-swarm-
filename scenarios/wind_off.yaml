@@ -1,0 +1,6 @@
+# Phase 4 wind comparison, reference run: no wind (tools/phase4_wind.sh)
+name: wind_off
+flight: {hover_s: 90, altitude_m: 5}
+start: airborne
+events:
+  - "0s -> world: calm"

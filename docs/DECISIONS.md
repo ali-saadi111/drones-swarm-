@@ -180,6 +180,14 @@ world built from OSM is a derived database: if we publish it, it must stay under
   the vehicle; there is no GCS. A fake heartbeat would hide the same thing less honestly, and
   editing PX4's tree would be lost on every re-clone. Link loss is modelled by our comms layer in
   Phase 4; see `SIM_VS_REALITY.md` #5.
+- **Revisited in Phase 4 (kept):** the failsafe that matters for ROS 2 autonomy is not the GCS
+  link but the offboard stream: `COM_OF_LOSS_T` (default 1.0 s) then `COM_OBL_RC_ACT` (default 0,
+  Position mode, which needs RC; with no RC PX4's failsafe framework falls back to a mode it can
+  fly). Both are left at PX4 defaults. Radio loss between drones (our relay) never touches the
+  companion-to-PX4 link, which is on board in reality too, so it cannot trigger either failsafe.
+  Not yet measured: what PX4 does when the companion process dies mid-flight (Phase 5 `failed`
+  handling assumes PX4's own failsafe takes the vehicle). Related finding: `CA_FAILURE_MODE`
+  default 0 means PX4 ignores an injected motor failure (`docs/FAILURES.md`).
 
 ### D-017 GPU gate: sensor load, thresholds, and which rate counts
 - **Choice:** test model `models/x500_sensors` = stock `x500` included unchanged + RGB camera
@@ -298,3 +306,96 @@ world built from OSM is a derived database: if we publish it, it must stay under
   guaranteed to be seen by GPU rays). Terrain is the collision surface; roads are visual ribbons.
 - **Tree placement** is seeded (fixed), forest from OSM polygons; buildings from the data are not
   moved. Survey/launch spots are kept clear of trees and lamps.
+
+### D-028 Wind: a Gazebo system plugin, Dryden turbulence per MIL-F-8785C
+- **Choice:** `sim/gz_plugins/swarm_effects` (`libSwarmEffects.so`, model plugin
+  `swarmsim::SwarmEffects` on every drone, built by `tools/build_px4.sh`). It applies forces in the
+  physics step: body drag on `base_link` from the air-relative velocity (CdA 0.05 m² horizontal,
+  0.10 m² vertical, rho 1.15 kg/m³ for ~500 m AMSL), plus the wind term of the rotor-drag model
+  PX4's motor plugin already uses (rotorDrag x omega x in-plane air velocity, so the props see the
+  wind, not just the body). Not a ROS-side wrench: a ROS wrench would arrive at ROS rate with
+  ROS latency, not in lock-step with physics, and Gazebo Harmonic's own WindEffects system only
+  pushes links with a linear velocity-difference force (no turbulence model, no rotor term).
+- **Wind model:** steady wind given at 6.1 m (20 ft, the reference height of the standard), log
+  profile below/above it with roughness z0 = 0.05 m. Turbulence: Dryden, low-altitude form of
+  MIL-F-8785C (also MIL-HDBK-1797): L_w = h, L_u = L_v = h / (0.177 + 0.000823 h)^1.2,
+  sigma_w = 0.1 W20, sigma_u = sigma_v = sigma_w / (0.177 + 0.000823 h)^0.4 (h in ft, >= 10 ft),
+  W20 light 15 kt / moderate 30 kt / severe 45 kt. Filters discretised per step (u: first-order;
+  v, w: the standard second-order form). Gusts: 1-cosine shape, commanded or random (Poisson).
+  Seeded per drone, so runs repeat.
+- **Also in the plugin:** reduced thrust per rotor (a counter-force along the rotor axis equal to
+  (1-k) of that rotor's thrust, and the matching share of its drag moment).
+- **Labelled limits:** no rotor inflow change with wind (the motor model's thrust only depends on
+  rotor speed), no wind shadow of buildings or terrain, one wind field per world (turbulence is
+  per drone). SIM_VS_REALITY #20.
+
+### D-029 [review] PX4 patch: failure injection and a GNSS error model inside the gz bridge
+- **Finding (source, then verified by effect, docs/FAILURES.md):** in v1.18.0 under Gazebo, the
+  IMU, magnetometer, barometer and GPS that PX4 uses come from `GZBridge`, which does not read
+  `failure_injection`. So `failure gps off` and the other sensor failures are accepted (acked) and
+  change nothing. Motor and battery failures do work (commander / battery_simulator).
+- **Choice:** one small patch, `patches/px4/0001-gz-bridge-failure-injection-gnss-model.patch`,
+  applied by `tools/build_px4.sh` (idempotent; `--check` reports). In `GZBridge`: off / stuck for
+  gyro, accel, mag, baro; off / stuck / wrong (a jump of `SIM_GPS_JUMP` m) for GPS; and a
+  first-order Gauss-Markov position error (`SIM_GPS_HSTD`, `SIM_GPS_VSTD`, `SIM_GPS_TAU`) with
+  eph/epv reported to match. All new parameters default to 0 = stock behaviour.
+- **Scope (why it does not break "same firmware as the real drone"):** the patch touches only
+  `src/modules/simulation/gz_bridge/` (GZBridge.cpp/.hpp, its parameters.yaml and CMakeLists.txt).
+  That module is built only by the SITL boards (`boards/px4/sitl/*.px4board`,
+  `CONFIG_MODULES_SIMULATION_GZ_BRIDGE=y`); no flight target compiles it. Estimator, controllers,
+  commander/failsafe logic and drivers are untouched: they see the failures exactly as they would
+  see a dead or frozen sensor on hardware. Any failure that would need flight code changed is done
+  outside PX4 instead (motor loss: Gazebo plugin; reduced thrust: SwarmEffects). The matrix in
+  docs/FAILURES.md shows stock PX4 and patched PX4 side by side. Needs your review.
+- **Why patch PX4 rather than fake it on the ROS side:** the estimator must see the failure. A
+  ROS-side fake could only change what our own nodes see.
+
+### D-030 Battery: a separate pack model; PX4's own battery held full
+- **Finding:** v1.18 SITL `battery_simulator` drains linearly with time to `SIM_BAT_MIN_PCT` and
+  holds, whatever the load; `battery_status` is not a DDS input, so a ROS node cannot feed PX4.
+- **Choice:** `swarmsim_env/battery_model.py` (custom, labelled): 4S 5 Ah LiPo as a Thevenin
+  circuit (OCV(SOC) curve, R0 + R1||C1) drawing the power of the actual rotor speeds from Gazebo
+  (ideal induced power / figure of merit 0.65 / drive efficiency 0.8, plus 12 W avionics). It
+  publishes `/drone_k/sim/battery` and tells PX4 "battery empty" (failure injection) when the
+  modelled pack reaches critical, so PX4's own low-battery failsafe runs. With `--env`, PX4's
+  simulated battery is held at 100 % (`SIM_BAT_MIN_PCT 100`) so the two never disagree.
+- **Labelled limits:** parameters are typical values, not a measured pack; no temperature, no
+  ageing, no cell imbalance; PX4 only learns "empty", not the voltage curve. SIM_VS_REALITY #11.
+
+### D-031 Comms: a relay node, statistical link model on true positions
+- **Choice:** drones talk only through `/drone_k/radio/tx` -> `comms_relay` -> `/drone_j/radio/rx`.
+  Per packet and receiver: loss = base loss combined with a logistic range loss (50 % at
+  `range_m`, 100 % beyond `max_range_m`) on the TRUE distance from Gazebo; latency = fixed +
+  normal jitter; a token bucket per sender caps bandwidth (packets queue up to 1 s, then drop);
+  a drone's radio can be cut. Seeded RNG. Configured live through `/swarm/inject`.
+- **Isolation rule** (tested by `tools/phase4_isolation.sh`): autonomy nodes run in their drone's
+  namespace and may read only that drone's topics; the radio is the only way to another drone.
+- **Labelled limits:** no terrain or building shadowing, multipath, interference or antenna
+  pattern; the PX4 <-> companion link (DDS) is never degraded. SIM_VS_REALITY #21.
+
+### D-032 Survey payload mount: nadir camera, push-broom LiDAR (Phase 5)
+Mapping needs the camera looking down and a LiDAR that sees the ground. The mount is config, not
+code: `config/sensors.yaml` `mounts` holds named sets, `tools/swarm.sh --mount survey` picks one
+for the mappers (scouts keep the forward camera). `survey`: camera pitched 90° (optical axis
+down, image width across the track), LiDAR rolled 90° so its 360° sweep is a vertical plane
+across the track; its ±15° channel spread then lies along the track. Each forward step of the
+drone sweeps a new strip of ground, buildings' sides and tree crowns (push-broom), the way survey
+LiDARs are flown. `default` keeps the Phase 1–4 forward mounts. The mount is written into
+`swarm.json` per drone and the mapper publishes it as `tf_static`.
+
+### D-033 Survey partition and re-allocation (Phase 5)
+Lanes: lawnmower lanes across the area, spacing = footprint width × (1 − sidelap), photos every
+footprint length × (1 − overlap), footprint from the camera FOV at the survey height (formulas in
+`plan.py`). Partition: lanes in across-track order cut into N contiguous blocks of near-equal
+total length; drones sorted by the across-track position of their launch point take the blocks in
+the same order. Chosen over Voronoi/k-means cells or round-robin lanes because contiguous strips
+keep drones apart by construction (paths never cross; collision avoidance only matters in transit),
+every drone computes the same partition from the same inputs, and lane-level work units make
+re-allocation simple. Re-allocation: when a drone stops sending heartbeats for `lost_s`, or
+reports `failed`/`rtl`/`landing`, the lowest-id live drone ("leader") gives each of its unfinished
+lanes, one at a time, to the live drone with the earliest estimated finish (remaining lane length
++ transit to the lane end nearest its last planned point, over the survey speed); a lane cut short
+is flown again in full. The leader broadcasts the allocation with a generation number; drones
+adopt the highest generation from the current leader, so they agree even after lost packets. If
+the leader itself fails, the next lowest id becomes leader and re-runs the hand-out for the drones
+it sees as lost.

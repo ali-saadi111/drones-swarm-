@@ -1,0 +1,12 @@
+# Phase 4 demo moment: the wind rises, drone 3 loses GPS, the alert fires.
+#   tools/swarm.sh --dashboard --scenario demo_wind_gps      (then press S on the dashboard)
+name: demo_wind_gps
+flight: {hover_s: 150, altitude_m: 5}
+start: airborne          # t = 0 when all drones are at hover height
+events:
+  - "0s -> world: wind speed=2 dir=250 turb=light"
+  - "20s -> world: wind speed=5 turb=light gust_rate=1 gust_amp=3"
+  - "40s -> world: wind speed=9 turb=moderate gust_rate=3 gust_amp=5"
+  - "60s -> drone_3: gps_loss"
+  - "110s -> drone_3: gps_restore"
+  - "125s -> world: calm"

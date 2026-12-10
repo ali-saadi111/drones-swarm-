@@ -1,0 +1,10 @@
+# PX4 parameters added when tools/swarm.sh runs with --env / --scenario (Phase 4).
+# name value   (checked against the build's parameters.xml before being set)
+#
+# PX4's own SITL battery would drain linearly to 50 % and then hold (battery_simulator). With --env
+# the swarmsim battery model (swarmsim_env/battery_model.py, custom) is the battery: PX4's is held
+# at 100 % so it never triggers anything itself, and the model tells PX4 "battery empty" (failure
+# injection) when the modelled pack is critical. See SIM_VS_REALITY #11, docs/FAILURES.md.
+SIM_BAT_MIN_PCT 100
+# Realistic GNSS error is an action (inject <drone> gps_noise), off by default so that tests of
+# one effect (wind, a failure) are not mixed with GNSS wander.

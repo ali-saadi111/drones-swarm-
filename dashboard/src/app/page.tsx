@@ -2,6 +2,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
 import TelemetryCard from '@/components/TelemetryCard';
+import ScenarioPanel from '@/components/ScenarioPanel';
 import { useTelemetry, type Link } from '@/lib/telemetry';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
@@ -14,7 +15,8 @@ const LINK_TEXT: Record<Link, { icon: string; word: string; cls: string }> = {
 };
 
 export default function Page() {
-  const { frame, link, tracks, latest } = useTelemetry(4);
+  const { frame, link, tracks, latest, events, env, canInject, inject, mapPreview, mapInfo } = useTelemetry(4);
+  const [panel, setPanel] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [scale, setScale] = useState(1);
   const [now, setNow] = useState(0);
@@ -39,6 +41,8 @@ export default function Page() {
         document.documentElement.dataset.theme = next;
         localStorage.setItem('dash.theme', next);
         setTheme(next);
+      } else if (e.key === 's' || e.key === 'S') {
+        setPanel((p) => !p);
       } else if (e.key === '+' || e.key === '=') {
         applyScale(scale + SCALE_STEP);
       } else if (e.key === '-' || e.key === '_') {
@@ -60,6 +64,9 @@ export default function Page() {
   const tNow = Math.max(now, frame?.receivedAt ?? 0);
   const ageOf = (a: number | null) => (a == null || !frame ? null : a + Math.max(0, tNow - frame.receivedAt) / 1000);
   const rows = Math.max(1, Math.ceil(drones.length / 2));
+  // newest injected event, shown for 12 s
+  const ev = events.length ? events[events.length - 1] : null;
+  const evFresh = ev && frame && frame.t - ev.t_sim < 12 && frame.t >= ev.t_sim - 1;
 
   return (
     <main className="screen">
@@ -72,10 +79,27 @@ export default function Page() {
         <span className={`status status-${lk.cls}`} role="status">
           <span aria-hidden="true">{lk.icon}</span> {lk.word}
         </span>
-        <span className="hint">T theme · + − size {Math.round(scale * 100)} %</span>
+        {evFresh && ev && (
+          <span className={`event-tag status-${ev.ok ? 'caution' : 'critical'}`} role="alert">
+            ▲ {ev.target} · {ev.action.replace(/_/g, ' ')}
+          </span>
+        )}
+        <span className="hint">S scenario · T theme · + − size {Math.round(scale * 100)} %</span>
       </header>
       <section className="content">
-        <MapView latest={latest} tracks={tracks} theme={theme} />
+        <div className="map-col">
+          <MapView latest={latest} tracks={tracks} theme={theme} preview={mapPreview} />
+          {mapInfo && (
+            <div className="map-info" role="status">
+              Map {mapInfo.voxels.toLocaleString()} cells
+              {mapInfo.covered != null && <> · coverage {(mapInfo.covered * 100).toFixed(1)} % · {mapInfo.photos} photos</>}
+            </div>
+          )}
+          {panel && (
+            <ScenarioPanel n={drones.length || 6} canInject={canInject} inject={inject} events={events} env={env}
+              onClose={() => setPanel(false)} />
+          )}
+        </div>
         <section className="cards" style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }} aria-label="Telemetry">
           {drones.map((d) => <TelemetryCard key={d.id} d={d} ageS={ageOf(d.age_s)} />)}
           {!drones.length && (

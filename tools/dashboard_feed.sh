@@ -10,7 +10,7 @@ feed_start() {
       # Only the dashboard topics are offered; heavy raw sensor topics never reach the socket.
       sim_start ws_bridge ros2 run foxglove_bridge foxglove_bridge --ros-args \
         -p port:="${DASH_PORT:-8765}" -p address:=0.0.0.0 -p use_sim_time:=true \
-        -p "topic_whitelist:=['^/swarm/.*','^/dash/.*','^/clock$']" \
+        -p "topic_whitelist:=['^/swarm/.*','^/dash/.*','^/gcs/map_preview$','^/gcs/coverage$','^/clock$']" \
         -p send_buffer_limit:=10000000 ;;
     rosbridge)
       sim_start ws_bridge ros2 launch rosbridge_server rosbridge_websocket_launch.xml \
