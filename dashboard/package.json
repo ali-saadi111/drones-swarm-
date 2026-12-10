@@ -1,0 +1,32 @@
+{
+  "name": "swarmsim-dashboard",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Thin projector dashboard for the swarmsim swarm (map + telemetry cards).",
+  "scripts": {
+    "build": "next build",
+    "start": "next start -H 0.0.0.0 -p 3000",
+    "typecheck": "tsc --noEmit",
+    "shots": "node scripts/shots.mjs",
+    "fps": "node scripts/fps.mjs",
+    "bridge-compare": "node scripts/bridge_compare.mjs"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "@foxglove/ws-protocol": "^0.8.0",
+    "mapbox-gl": "^3.36.1",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "cbor-x": "^1.6.9",
+    "playwright": "^1.65.2",
+    "typescript": "^7.0.2",
+    "ws": "^8.23.2"
+  }
+}

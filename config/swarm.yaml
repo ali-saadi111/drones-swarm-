@@ -1,0 +1,13 @@
+# Swarm definition. `drones` is the one value that sets how many vehicles fly.
+# Read by tools/swarm_config.py (generates per-drone models) and tools/swarm.sh (launch).
+drones: 6
+sensor_mode: lite        # lite | full   (settings per mode in config/sensors.yaml)
+                         # lite is the default because full holds real time only for 1 drone on
+                         # this PC (WSL GL->D3D12 render path); see DECISIONS D-023 and the
+                         # benchmark in docs/STATE.md. full: tools/swarm.sh --mode full
+mappers: all             # how many of the drones are mappers (camera + 3D LiDAR); "all" or a
+                         # number. The rest are scouts (camera only). Drones 1..mappers map.
+world: default           # PX4 world under Tools/simulation/gz/worlds (Phase 3 brings our own)
+layout:
+  spacing_m: 4.0         # grid spacing between spawn points
+  columns: 3

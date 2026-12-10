@@ -1,0 +1,138 @@
+[
+ {
+  "viewport": "1920x1080",
+  "theme": "dark",
+  "file": "~/dev/swarmsim/docs/screenshots/phase2/dashboard_1920x1080_dark.png",
+  "layout": {
+   "scrolls": false,
+   "min_font_weight": 400,
+   "weights": [
+    400,
+    500,
+    600,
+    700
+   ],
+   "safe_area_pct": {
+    "left": 4,
+    "top": 4,
+    "right": 4,
+    "bottom": 4
+   },
+   "clipped_elements": 6,
+   "cards": 6,
+   "root_font_px": 17.28
+  },
+  "axe_aa_4_5": {
+   "violations": 0,
+   "passes": 140,
+   "failing": []
+  },
+  "axe_aaa_7": {
+   "violations": 0,
+   "passes": 140,
+   "failing": []
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "theme": "light",
+  "file": "~/dev/swarmsim/docs/screenshots/phase2/dashboard_1920x1080_light.png",
+  "layout": {
+   "scrolls": false,
+   "min_font_weight": 400,
+   "weights": [
+    400,
+    500,
+    600,
+    700
+   ],
+   "safe_area_pct": {
+    "left": 4,
+    "top": 4,
+    "right": 4,
+    "bottom": 4
+   },
+   "clipped_elements": 6,
+   "cards": 6,
+   "root_font_px": 17.28
+  },
+  "axe_aa_4_5": {
+   "violations": 0,
+   "passes": 140,
+   "failing": []
+  },
+  "axe_aaa_7": {
+   "violations": 0,
+   "passes": 140,
+   "failing": []
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "theme": "dark",
+  "file": "~/dev/swarmsim/docs/screenshots/phase2/dashboard_1280x720_dark.png",
+  "layout": {
+   "scrolls": false,
+   "min_font_weight": 400,
+   "weights": [
+    400,
+    500,
+    600,
+    700
+   ],
+   "safe_area_pct": {
+    "left": 4,
+    "top": 4,
+    "right": 4,
+    "bottom": 4
+   },
+   "clipped_elements": 0,
+   "cards": 6,
+   "root_font_px": 11.52
+  },
+  "axe_aa_4_5": {
+   "violations": 0,
+   "passes": 140,
+   "failing": []
+  },
+  "axe_aaa_7": {
+   "violations": 0,
+   "passes": 137,
+   "failing": []
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "theme": "light",
+  "file": "~/dev/swarmsim/docs/screenshots/phase2/dashboard_1280x720_light.png",
+  "layout": {
+   "scrolls": false,
+   "min_font_weight": 400,
+   "weights": [
+    400,
+    500,
+    600,
+    700
+   ],
+   "safe_area_pct": {
+    "left": 4,
+    "top": 4,
+    "right": 4,
+    "bottom": 4
+   },
+   "clipped_elements": 0,
+   "cards": 6,
+   "root_font_px": 11.52
+  },
+  "axe_aa_4_5": {
+   "violations": 0,
+   "passes": 140,
+   "failing": []
+  },
+  "axe_aaa_7": {
+   "violations": 0,
+   "passes": 137,
+   "failing": []
+  }
+ }
+]

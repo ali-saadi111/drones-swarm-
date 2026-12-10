@@ -1,21 +1,31 @@
-# Sensor settings used by models/x500_sensors (Phase 1 GPU gate). Keep in step with model.sdf.
-# "lite" is the fallback load if the full set fails the gate (see docs/DECISIONS.md D-017).
-camera:
-  topic_gz: /swarmsim/camera/image
-  topic_ros: /swarmsim/camera/image
-  width: 1280
-  height: 720
-  rate_hz: 30
-  hfov_rad: 1.5708
-lidar_3d:
-  topic_gz: /swarmsim/lidar/points        # gz publishes the cloud on <topic>/points
-  topic_ros: /swarmsim/lidar/points
-  channels: 16
-  vertical_fov_deg: [-15, 15]
-  horizontal_samples: 1024                 # 360 deg
-  rate_hz: 10
-  range_m: [0.2, 100.0]
+# Autonomy sensor settings (camera, 3D LiDAR) per sensor mode, used to generate the per-drone
+# models (tools/swarm_config.py). Flight-controller sensors (IMU, baro, mag, GPS) come from PX4's
+# stock x500_base model unchanged; see docs/INTERFACE.md.
+#
+# Noise is Gazebo's sensor noise model (gaussian, added per sample):
+#   camera: stddev on each pixel channel, in [0, 1] of full scale (0.007 ~ 1.8 of 255). This is
+#           the stddev you get in the image; the generator converts it to Gazebo's SDF value,
+#           because Harmonic's ogre2 shader adds |z|^2.1 rather than z (DECISIONS D-022).
+#   lidar:  stddev on each range, in metres
+modes:
+  full:
+    camera: {width: 1280, height: 720, rate_hz: 30, hfov_rad: 1.5708, noise_stddev: 0.007}
+    lidar: {channels: 16, vfov_deg: [-15, 15], horizontal_samples: 1024, rate_hz: 10,
+            range_m: [0.2, 100.0], noise_stddev_m: 0.01}
+  lite:
+    camera: {width: 640, height: 360, rate_hz: 15, hfov_rad: 1.5708, noise_stddev: 0.007}
+    lidar: {channels: 16, vfov_deg: [-15, 15], horizontal_samples: 512, rate_hz: 5,
+            range_m: [0.2, 100.0], noise_stddev_m: 0.01}
+roles:
+  mapper: [camera, lidar]
+  scout: [camera]
+
+# Topic names (same in Gazebo and ROS 2; k = drone number 1..N):
+#   /drone_k/camera/image   sensor_msgs/Image
+#   /drone_k/lidar/points   sensor_msgs/PointCloud2   (Gazebo publishes the cloud on <topic>/points)
+
+# Phase 1 GPU gate (models/x500_sensors) used the "full" camera and LiDAR without noise.
 gate:
   rtf_min: 0.8
-  rate_tolerance: 0.2                      # each sensor within 20 % of its target rate
+  rate_tolerance: 0.2
   measure_s: 60

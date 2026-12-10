@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Turn config/swarm.yaml + config/sensors.yaml into per-drone Gazebo models and launch settings.
+
+Writes:
+  worlds/generated/models/drone_<k>/model.{sdf,config}  one model per drone, with its own topics
+  worlds/generated/swarm.env                           shell variables for tools/swarm.sh
+  worlds/generated/swarm.json                          the same, for tools and the dashboard
+
+Every drone is PX4's stock x500 included unchanged (physics untouched) plus the sensors its role
+and the sensor mode give it.
+
+  tools/swarm_config.py [--drones N] [--mode lite|full] [--mappers all|N]
+"""
+import argparse
+import json
+import math
+import os
+import shlex
+import sys
+
+import yaml
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GEN = os.path.join(REPO, 'worlds', 'generated')
+
+
+def camera_sdf_stddev(pixel_stddev):
+    """SDF <stddev> that gives the wanted per-pixel stddev (0..1) with Gazebo Harmonic's ogre2.
+
+    gz-rendering 8's gaussian_noise_fs.glsl adds n = sign(z) * |z|^2.1 with z ~ N(0, s), not z.
+    For that, stddev(n) = s^2.1 * sqrt(E|Z|^4.2), Z standard normal,
+    E|Z|^p = 2^(p/2) * Gamma((p+1)/2) / sqrt(pi)  ->  stddev(n) = 1.860 * s^2.1.
+    Measured on this machine: s = 0.05 gave 0.0035 (0.89 of 255), predicted 0.0035.
+    """
+    p = 4.2
+    k = math.sqrt(2 ** (p / 2) * math.gamma((p + 1) / 2) / math.sqrt(math.pi))
+    return round((pixel_stddev / k) ** (1 / 2.1), 5)
+
+
+def camera_sdf(k, c):
+    return f"""
+    <link name="camera_link">
+      <pose relative_to="base_link">0.12 0 0.05 0 0 0</pose>
+      <inertial><mass>0.001</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <sensor name="rgb_camera" type="camera">
+        <gz_frame_id>drone_{k}/camera_link</gz_frame_id>
+        <topic>/drone_{k}/camera/image</topic>
+        <update_rate>{c['rate_hz']}</update_rate>
+        <always_on>1</always_on>
+        <visualize>false</visualize>
+        <camera>
+          <horizontal_fov>{c['hfov_rad']}</horizontal_fov>
+          <image><width>{c['width']}</width><height>{c['height']}</height><format>R8G8B8</format></image>
+          <clip><near>0.1</near><far>500</far></clip>
+          <!-- pixel stddev {c['noise_stddev']} of full scale; see camera_sdf_stddev() -->
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>{camera_sdf_stddev(c['noise_stddev'])}</stddev></noise>
+        </camera>
+      </sensor>
+    </link>
+    <joint name="camera_joint" type="fixed"><parent>base_link</parent><child>camera_link</child></joint>"""
+
+
+def lidar_sdf(k, l):
+    vmin, vmax = [round(v * 3.141592653589793 / 180.0, 6) for v in l['vfov_deg']]
+    return f"""
+    <link name="lidar_link">
+      <pose relative_to="base_link">0 0 0.12 0 0 0</pose>
+      <inertial><mass>0.001</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <sensor name="lidar_3d" type="gpu_lidar">
+        <gz_frame_id>drone_{k}/lidar_link</gz_frame_id>
+        <topic>/drone_{k}/lidar</topic>
+        <update_rate>{l['rate_hz']}</update_rate>
+        <always_on>1</always_on>
+        <visualize>false</visualize>
+        <lidar>
+          <scan>
+            <horizontal><samples>{l['horizontal_samples']}</samples><resolution>1</resolution><min_angle>-3.14159</min_angle><max_angle>3.14159</max_angle></horizontal>
+            <vertical><samples>{l['channels']}</samples><resolution>1</resolution><min_angle>{vmin}</min_angle><max_angle>{vmax}</max_angle></vertical>
+          </scan>
+          <range><min>{l['range_m'][0]}</min><max>{l['range_m'][1]}</max><resolution>0.01</resolution></range>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>{l['noise_stddev_m']}</stddev></noise>
+        </lidar>
+      </sensor>
+    </link>
+    <joint name="lidar_joint" type="fixed"><parent>base_link</parent><child>lidar_link</child></joint>"""
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--drones', type=int)
+    ap.add_argument('--mode', choices=['lite', 'full'])
+    ap.add_argument('--mappers')
+    a = ap.parse_args()
+
+    swarm = yaml.safe_load(open(os.path.join(REPO, 'config', 'swarm.yaml')))
+    sensors = yaml.safe_load(open(os.path.join(REPO, 'config', 'sensors.yaml')))
+    n = a.drones if a.drones is not None else int(swarm['drones'])
+    mode = a.mode or swarm['sensor_mode']
+    mappers = a.mappers if a.mappers is not None else swarm.get('mappers', 'all')
+    mappers = n if str(mappers) == 'all' else min(int(mappers), n)
+    if not 1 <= n <= 10:
+        sys.exit('drones must be 1..10 (PX4 MAVLink ports are unique only up to 10 instances)')
+    cfg = sensors['modes'][mode]
+    sp = float(swarm['layout']['spacing_m'])
+    cols = int(swarm['layout']['columns'])
+
+    drones = []
+    for k in range(1, n + 1):
+        role = 'mapper' if k <= mappers else 'scout'
+        r, c = divmod(k - 1, cols)
+        x, y = round(r * sp, 2), round(c * sp, 2)
+        name = f'drone_{k}'
+        d = os.path.join(GEN, 'models', name)
+        os.makedirs(d, exist_ok=True)
+        body = ''.join(camera_sdf(k, cfg['camera']) if s == 'camera' else lidar_sdf(k, cfg['lidar'])
+                       for s in sensors['roles'][role])
+        open(os.path.join(d, 'model.sdf'), 'w').write(
+            f"""<?xml version="1.0"?>
+<!-- generated by tools/swarm_config.py from config/swarm.yaml + config/sensors.yaml; do not edit -->
+<sdf version="1.9">
+  <model name="{name}">
+    <include merge="true"><uri>model://x500</uri></include>{body}
+  </model>
+</sdf>
+""")
+        open(os.path.join(d, 'model.config'), 'w').write(
+            f'<?xml version="1.0"?><model><name>{name}</name><version>1.0</version>'
+            f'<sdf version="1.9">model.sdf</sdf><description>generated, {role}, {mode}</description></model>\n')
+        topics = {'camera': f'/drone_{k}/camera/image'}
+        if role == 'mapper':
+            topics['lidar'] = f'/drone_{k}/lidar/points'
+        drones.append({'id': k, 'name': name, 'instance': k - 1, 'sys_id': k, 'role': role,
+                       'pose': [x, y, 0.0], 'topics': topics})
+
+    bridge = ['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']
+    for dr in drones:
+        bridge.append(f"{dr['topics']['camera']}@sensor_msgs/msg/Image[gz.msgs.Image")
+        if 'lidar' in dr['topics']:
+            bridge.append(f"{dr['topics']['lidar']}@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked")
+
+    out = {'drones': drones, 'mode': mode, 'world': swarm['world'], 'sensors': cfg,
+           'bridge_args': bridge}
+    json.dump(out, open(os.path.join(GEN, 'swarm.json'), 'w'), indent=1)
+    with open(os.path.join(GEN, 'swarm.env'), 'w') as f:
+        f.write(f'SWARM_N={n}\nSWARM_MODE={mode}\nSWARM_MAPPERS={mappers}\n')
+        f.write(f"SWARM_WORLD={shlex.quote(swarm['world'])}\n")
+        f.write('SWARM_POSES=(' + ' '.join(shlex.quote(','.join(map(str, d['pose']))) for d in drones) + ')\n')
+        f.write('SWARM_BRIDGE_ARGS=(' + ' '.join(shlex.quote(b) for b in bridge) + ')\n')
+    print(f'swarm: {n} drones, mode {mode}, mappers {mappers}, scouts {n - mappers}')
+
+
+if __name__ == '__main__':
+    main()

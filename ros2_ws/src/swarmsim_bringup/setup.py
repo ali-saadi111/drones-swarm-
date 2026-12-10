@@ -20,6 +20,8 @@ setup(
         'console_scripts': [
             'hover_test = swarmsim_bringup.hover_test:main',
             'sensor_rates = swarmsim_bringup.sensor_rates:main',
+            'sensor_check = swarmsim_bringup.sensor_check:main',
+            'dashboard_feed = swarmsim_bringup.dashboard_feed:main',
         ],
     },
 )

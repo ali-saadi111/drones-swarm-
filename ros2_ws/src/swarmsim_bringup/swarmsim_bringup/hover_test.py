@@ -41,17 +41,24 @@ class HoverTest(Node):
         self.declare_parameter('hover_s', 30.0)
         self.declare_parameter('tolerance_m', 0.5)
         self.declare_parameter('wall_timeout_s', 240.0)
+        # Multi-vehicle: PX4's DDS namespace (PX4_UXRCE_DDS_NS, e.g. "drone_3") and its MAV_SYS_ID
+        # (rcS sets instance + 1). Empty namespace = single vehicle without a namespace.
+        self.declare_parameter('ns', '')
+        self.declare_parameter('sys_id', 1)
         self.alt = float(self.get_parameter('altitude_m').value)
         self.hover_s = float(self.get_parameter('hover_s').value)
         self.tol = float(self.get_parameter('tolerance_m').value)
         self.wall_deadline = time.monotonic() + float(self.get_parameter('wall_timeout_s').value)
+        ns = str(self.get_parameter('ns').value).strip('/')
+        self.sys_id = int(self.get_parameter('sys_id').value)
+        pre = f'/{ns}' if ns else ''
 
-        self.pub_mode = self.create_publisher(OffboardControlMode, '/fmu/in/offboard_control_mode', PX4_QOS)
-        self.pub_sp = self.create_publisher(TrajectorySetpoint, '/fmu/in/trajectory_setpoint', PX4_QOS)
-        self.pub_cmd = self.create_publisher(VehicleCommand, '/fmu/in/vehicle_command', PX4_QOS)
-        self.create_subscription(VehicleStatus, TOPIC_STATUS, self.on_status, PX4_QOS)
-        self.create_subscription(VehicleLocalPosition, TOPIC_LOCAL_POS, self.on_pos, PX4_QOS)
-        self.create_subscription(VehicleLandDetected, TOPIC_LAND, self.on_land, PX4_QOS)
+        self.pub_mode = self.create_publisher(OffboardControlMode, f'{pre}/fmu/in/offboard_control_mode', PX4_QOS)
+        self.pub_sp = self.create_publisher(TrajectorySetpoint, f'{pre}/fmu/in/trajectory_setpoint', PX4_QOS)
+        self.pub_cmd = self.create_publisher(VehicleCommand, f'{pre}/fmu/in/vehicle_command', PX4_QOS)
+        self.create_subscription(VehicleStatus, pre + TOPIC_STATUS, self.on_status, PX4_QOS)
+        self.create_subscription(VehicleLocalPosition, pre + TOPIC_LOCAL_POS, self.on_pos, PX4_QOS)
+        self.create_subscription(VehicleLandDetected, pre + TOPIC_LAND, self.on_land, PX4_QOS)
 
         self.status = None
         self.pos = None
@@ -64,7 +71,8 @@ class HoverTest(Node):
         self.target = None
         self.hover_err = []          # 3D error samples during hover
         self.hover_alt_err = []
-        self.result = {'phase_reached': 'wait_px4'}
+        self.hover_alt_sum = 0.0
+        self.result = {'phase_reached': 'wait_px4', 'ns': ns or None, 'sys_id': self.sys_id}
         self.exit_code = None
         self.timer = self.create_timer(0.05, self.tick)   # 20 Hz (sim time)
         self.log('started; waiting for PX4 topics')
@@ -94,7 +102,7 @@ class HoverTest(Node):
         m.command = cmd
         m.param1, m.param2, m.param3, m.param4 = float(p1), float(p2), float(p3), float(p4)
         m.param5, m.param6, m.param7 = float(p5), float(p6), float(p7)
-        m.target_system = 1
+        m.target_system = self.sys_id
         m.target_component = 1
         m.source_system = 1
         m.source_component = 1
@@ -206,7 +214,7 @@ class HoverTest(Node):
             ex, ey, ez = p.x - self.target[0], p.y - self.target[1], p.z - self.target[2]
             self.hover_err.append(ex * ex + ey * ey + ez * ez)
             self.hover_alt_err.append(abs(ez))
-            self.hover_alt_sum = getattr(self, 'hover_alt_sum', 0.0) + (self.home[2] - p.z)
+            self.hover_alt_sum += self.home[2] - p.z
             if not self.armed():
                 self.fail('disarmed during hover')
             elif self.in_state_s() >= self.hover_s:

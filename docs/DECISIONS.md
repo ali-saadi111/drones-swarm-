@@ -57,11 +57,29 @@ Hard-to-reverse ones are marked **[review]** and listed under "Review me" in `ST
 - **Alternatives:** the snap package; the agent as a ROS 2 package in our workspace.
 - **Reason:** matches PX4 docs exactly. Building without ROS sourced avoids a Fast DDS version clash.
 
-### D-006 Dashboard WebSocket bridge — open until Phase 2 measurements
-- **Plan:** install both `foxglove_bridge` and `rosbridge_suite` (done in bootstrap) and measure
-  binary point clouds, compressed images and throughput with 6 drones before choosing.
-  Expected leaning: Foxglove bridge (binary CDR, no JSON/base64 for clouds), but this is not
-  decided until measured. **[review]** once chosen.
+### D-006 Dashboard WebSocket bridge: foxglove_bridge (decided 2026-12-10)  **[review]**
+- **Choice:** `foxglove_bridge` 3.6.3, port 8765, topic whitelist `^/swarm/.*`, `^/dash/.*`,
+  `^/clock$` (raw sensor topics are never offered). Clients must speak subprotocol
+  `foxglove.sdk.v1` (3.x refuses `foxglove.websocket.v1` with HTTP 400); the message format is
+  the one `@foxglove/ws-protocol` implements.
+- **Measured** (`tools/bridge_compare.sh`, 6 drones, lite, 30 s each, Node client subscribed to
+  telemetry + 6 images + 6 clouds; logs/bridge/):
+
+  | Load | Bridge | Delivered msgs/s (tel / img / cloud) | MB/s | Bridge CPU (1 core) |
+  |---|---|---|---|---|
+  | dashboard (2 Hz, 2048 pts, 320 px) | foxglove (CDR) | 3.8 / 11.1 / 9.6 | 0.27 | 12 % |
+  | | rosbridge CBOR | 3.9 / 11.0 / 9.6 | 0.27 | 3.7 % |
+  | | rosbridge JSON | 3.7 / 11.0 / 9.7 | 0.37 | 5.6 % |
+  | stress (5 Hz, whole clouds, 640 px) | foxglove (CDR) | 3.7 / 27.2 / 27.2 | 1.53 | 11 % |
+  | | rosbridge CBOR | 3.9 / 25.8 / 23.0 | 1.32 | 5.7 % |
+
+- **Reason:** under the stress load foxglove delivered every message while rosbridge dropped
+  ~16 % of point clouds and ~5 % of images; payloads stay binary CDR end to end (no re-encode,
+  no base64: JSON costs +36 % bytes). Cost: foxglove_bridge idles at ~8 % of one core even with
+  no client (rosbridge is cheaper per byte at this scale). Both are fine at dashboard load.
+- **Server-side throttling** (`dashboard_feed` node): telemetry JSON 4 Hz; camera → 320 px JPEG
+  q70 at 2 Hz; LiDAR → ≤ 2048 points xyz at 2 Hz; raw frames received serialized and only the
+  forwarded ones decoded.
 
 ### D-007 WSL networking: NAT (default)
 - **Choice:** keep NAT + localhost forwarding.
@@ -170,3 +188,49 @@ To be filled in Phase 3 (terrain DEM, building footprints), once the world ancho
 - **Reason:** Ubuntu 24.04's current Mesa (25.2.8) falls back to `llvmpipe` (CPU rendering)
   under WSLg unless asked. With it, `glxinfo` and the Gazebo process both report
   `D3D12 (NVIDIA GeForce RTX 3070)`, OpenGL 4.6.
+
+### D-021 ROS 2 Python nodes ignore ~/.local site-packages (`PYTHONNOUSERSITE=1`)
+- **Choice:** `tools/sim_common.sh` exports `PYTHONNOUSERSITE=1` for everything it starts.
+- **Reason:** PX4's `ubuntu.sh` put numpy 2.x in `~/.local`, which breaks Ubuntu's OpenCV
+  (`import cv2` fails: built against numpy 1.x). With the flag our nodes use the system numpy
+  1.26.4 + cv2 4.6.0; PX4's own build tools (run outside these scripts) keep their numpy.
+
+### D-022 Camera noise: config holds the real pixel stddev, the generator converts it
+- **Finding (measured):** Gazebo Harmonic's ogre2 noise shader
+  (`gz-rendering8 .../GLSL/gaussian_noise_fs.glsl`) adds `sign(z)·|z|^2.1` with `z ~ N(0, s)`,
+  not `z` ("more consistent with ogre1.x"). So `<stddev>0.007</stddev>` gave ~0.0003 per
+  pixel: invisible. Predicted stddev = 1.860·s^2.1; at s = 0.05 we measured 0.0035 (predicted
+  0.0035).
+- **Choice:** `config/sensors.yaml noise_stddev` is the stddev you get in the image (0.007 of full
+  scale ≈ 1.8 grey levels); `tools/swarm_config.py camera_sdf_stddev()` writes
+  `s = (0.007 / 1.860)^(1/2.1) = 0.0701` into the SDF. Measured: 0.0061–0.0062 on every drone
+  (−12 %; the distribution is heavy-tailed and clipped at 0/255, so it reads a little low).
+- **Note:** the noise is not Gaussian per pixel (heavier tails). Recorded in SIM_VS_REALITY #8.
+
+### D-023 Default sensor mode `lite`; `full` only holds real time for one drone  **[review]**
+- **Measured** (`tools/bench.sh`, headless, every sensor bridged and read; STATE.md table):
+  6 drones lite: RTF 0.92, cameras ≥ 0.85 and LiDAR ≥ 0.92 of rate (wall); full: 1 drone holds
+  (RTF 1.0), 4 drones RTF 0.94 but cameras fall to 0.65–0.70, 6 drones RTF 0.63.
+- **Why:** GPU use stays ~41 % and CPU ~20 %: the limit is Gazebo's serial render + read-back of
+  every camera/LiDAR through WSL's GL→D3D12 translation, not raw GPU or CPU.
+- **Choice:** `config/swarm.yaml sensor_mode: lite` (640×360 @ 15 Hz camera, 16×512 @ 5 Hz
+  LiDAR) so a 6-drone demo runs in real time with all sensors on spec. `full` stays one flag
+  away (`tools/swarm.sh --mode full`) and is not hidden: in full mode with 6 drones everything is
+  correct in *sim time* (lockstep), it just runs at 0.63× wall clock.
+- **Tried:** Vulkan backend (`--render-engine-api-backend vulkan`): WSL has no hardware Vulkan
+  driver (only llvmpipe), so no. Likely real fix: native Linux on this PC, or fewer cameras per
+  GPU. Not lowered silently anywhere else.
+
+### D-024 One uXRCE-DDS agent for the whole swarm
+- **Choice:** one `MicroXRCEAgent udp4 -p 8888`; every PX4 instance connects to it with its own
+  client key (`UXRCE_DDS_KEY = instance + 1`, set by PX4's rcS) and namespace `/drone_k`
+  (`PX4_UXRCE_DDS_NS`). Each PX4 runs in its own working dir `rootfs/swarm/drone_k`.
+- **Reason:** what PX4's multi-vehicle docs do; measured: 6 instances, all topics up in ≤ 15 s,
+  agent ~10 % of one core.
+
+### D-025 Swarm spawn: standalone Gazebo world, PX4 attaches to pre-spawned models
+- **Choice:** `tools/swarm.sh` starts `gz sim -s` itself, spawns `drone_k` from generated SDFs
+  through the world's `create` service, then starts each PX4 with `PX4_GZ_STANDALONE=1` and
+  `PX4_GZ_MODEL_NAME=drone_k`.
+- **Reason:** per-drone sensor topics (`/drone_k/camera/...`) need per-drone SDFs; PX4's own
+  spawning would name models `x500_k` and share one topic name for every camera.

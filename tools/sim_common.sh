@@ -25,6 +25,13 @@ SIM_PATTERNS=(
   "ros_gz_bridge/parameter_bridge"
   "swarmsim_bringup/hover_test"
   "swarmsim_bringup/sensor_rates"
+  "swarmsim_bringup/sensor_check"
+  "swarmsim_bringup/dashboard_feed"
+  "foxglove_bridge"
+  "rosbridge_websocket"
+  "rosapi_node"
+  "next-server"
+  "next start -H 0.0.0.0 -p 3000"
 )
 
 sim_log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$RUN_DIR/run.log"; }
@@ -87,32 +94,36 @@ sim_start_px4() {   # PX4 starts gz sim (server, and GUI unless HEADLESS) itself
   sim_start px4 bash -c "cd '$PX4_BUILD/rootfs' && exec env ${envs[*]} '$PX4_BUILD/bin/px4' -d"
 }
 
-sim_wait_px4_ready() {   # wait until PX4's DDS client has its topics up (or PX4 reports failure)
+sim_wait_px4_ready() {   # [limit_s] [log name] [namespace]: wait for PX4's DDS client topics
   # "Ready for takeoff" is only printed with a ground station attached, so it is not used here.
   # The flight node itself still waits for a valid local position before doing anything.
-  local t=0 limit="${1:-120}"
+  local t=0 limit="${1:-120}" log="$RUN_DIR/${2:-px4}.log" ns="${3:+$3/}"
   while (( t < limit )); do
-    grep -q "created rt/fmu/out/vehicle_status_v4 data writer" "$RUN_DIR/px4.log" 2>/dev/null \
-      && { sim_log "px4 + uXRCE-DDS session up after ${t}s"; return 0; }
-    grep -qE "ERROR \[init\]|Timed out waiting for Gazebo" "$RUN_DIR/px4.log" 2>/dev/null && break
+    grep -q "created rt/${ns}fmu/out/vehicle_status_v4 data writer" "$log" 2>/dev/null \
+      && { sim_log "${2:-px4} + uXRCE-DDS session up after ${t}s"; return 0; }
+    grep -qE "ERROR \[init\]|Timed out waiting for Gazebo" "$log" 2>/dev/null && break
     sleep 1; t=$((t+1))
   done
-  sim_log "px4 not ready after ${t}s; last lines:"; tail -n 15 "$RUN_DIR/px4.log" | tee -a "$RUN_DIR/run.log"
+  sim_log "${2:-px4} not ready after ${t}s; last lines:"; tail -n 15 "$log" | tee -a "$RUN_DIR/run.log"
   return 1
 }
 
-sim_px4_params() {   # apply config/px4_sitl_params.txt through PX4's own param client
-  local file="$REPO/config/px4_sitl_params.txt" xml="$PX4_BUILD/parameters.xml" name value
+sim_px4_params() {   # [instance]: apply config/px4_sitl_params.txt through PX4's own param client
+  local inst="${1:-0}" file="$REPO/config/px4_sitl_params.txt" xml="$PX4_BUILD/parameters.xml" name value
   while read -r name value _; do
     [[ -z "$name" || "$name" == \#* ]] && continue
     if ! grep -q "<parameter [^>]*name=\"$name\"" "$xml"; then
       sim_log "ERROR: parameter $name is not in the v1.18.0 build's parameters.xml"; return 1
     fi
-    (cd "$PX4_BUILD/rootfs" && "$PX4_BUILD/bin/px4-param" set "$name" "$value") >>"$RUN_DIR/px4_params.log" 2>&1 \
-      || { sim_log "ERROR: could not set $name"; return 1; }
-    sim_log "param $name = $value"
+    (cd "$PX4_BUILD/rootfs" && "$PX4_BUILD/bin/px4-param" --instance "$inst" set "$name" "$value") \
+      >>"$RUN_DIR/px4_params.log" 2>&1 || { sim_log "ERROR: could not set $name on instance $inst"; return 1; }
+    sim_log "instance $inst: param $name = $value"
   done <"$file"
 }
+
+# Our ROS 2 Python nodes must not see ~/.local site-packages: PX4's setup put numpy 2.x there,
+# which breaks Ubuntu's OpenCV / cv_bridge (built against numpy 1.x). See DECISIONS.md D-021.
+export PYTHONNOUSERSITE=1
 
 sim_start_bridge() {   # name, then parameter_bridge arguments
   local name="$1"; shift
