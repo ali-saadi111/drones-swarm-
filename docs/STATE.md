@@ -49,7 +49,7 @@ Gazebo's 4 ms step grid plus some skipped frames headless; see `SIM_VS_REALITY.m
 
 ## What is broken / unverified
 - GPU gate measured with one vehicle on the ground; flying and multi-vehicle load come in Phase 2.
-- The Gazebo GUI window itself has not been looked at by a person yet (see Needs your eyes).
+- The Gazebo 3D view was checked by screenshot on 2026-12-10 (see Needs your eyes); a person has not watched it live yet.
 
 ## Resume
 ```bash
@@ -94,6 +94,19 @@ WSL gets 24 GB / 22 processors / 16 GB swap (`.wslconfig`; the old file is `.wsl
 - D-016 SITL runs without the ground-station-loss failsafe (`NAV_DLL_ACT=0`)
 
 ## Needs your eyes
-- Run `tools/phase1_hover.sh` once with the Gazebo window on and check it looks as described in
-  the demo checkpoint above: the drone is visible, the camera follows it, the window is smooth.
-  Everything else was checked from logs; nobody has looked at the window yet.
+- **Checked by screenshot, 2026-12-10** (Phase 1 hover, GUI on, run passed: RMS 0.036 m).
+  Captured with the Gazebo GUI's own Screenshot plugin (`/gui/screenshot` service), so the images
+  are the 3D view only, without the window's toolbar and panels. Files: `docs/screenshots/phase1/`
+  (and a copy in `swarmsim-screenshots/` on the Windows desktop project folder).
+  | Shot | Time / state | What the image shows |
+  |---|---|---|
+  | a | 06:13:49, on ground | x500 centred on a plain grey plane, shadow directly under it, legs touching it |
+  | b | 06:13:58, climbing | same drone, shadow now offset down-left and softer: it has left the ground |
+  | c | 06:14:13, hovering | shadow far down-left, small and blurred: highest of the four |
+  | d | 06:14:35, landing | shadow back closer and sharper than in c (d2 at 06:14:37: closer still) |
+  - The camera follows the drone: it stays the same size in the centre of every frame, so height
+    shows only through the shadow, not through the drone moving on screen.
+  - No rendering glitches seen (no missing textures, flicker or black areas) in the five images.
+  - Not shown by these shots: the window chrome, smoothness of motion, and the drone fully
+    landed and disarmed (the last shot is 2 s before the landing finished).
+- Still worth a live look by a person once: watch one run in the window for smoothness.
