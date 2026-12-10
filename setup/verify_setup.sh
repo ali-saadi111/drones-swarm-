@@ -7,7 +7,9 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$REPO/logs"
 LOG="$REPO/logs/verify-$(date +%Y%m%d-%H%M%S).log"
 # shellcheck disable=SC1091
+set +u   # ROS setup.bash and nvm are not written for set -u
 source "$REPO/setup/env.sh" >/dev/null 2>&1 || true
+set -u
 FAILS=0
 
 row() { printf '%-26s %-52s %s\n' "$1" "${2:0:52}" "$3"; }
