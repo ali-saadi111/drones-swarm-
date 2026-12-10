@@ -15,6 +15,8 @@ export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-42}"
 # WSLg GPU: ask Mesa's D3D12 driver for the NVIDIA adapter, not an integrated GPU.
 # Phase 1 checks the result with:  glxinfo -B | grep -E "renderer|version"
 export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
+# Mesa 25 on WSL falls back to llvmpipe (CPU) unless the D3D12 driver is asked for.
+export GALLIUM_DRIVER=d3d12
 
 # PX4 + Gazebo: let Gazebo find our models and worlds next to PX4's own.
 export PX4_DIR="$SWARMSIM_ROOT/external/PX4-Autopilot"
