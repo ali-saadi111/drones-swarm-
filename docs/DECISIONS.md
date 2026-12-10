@@ -124,3 +124,49 @@ To be filled in Phase 3 (terrain DEM, building footprints), once the world ancho
 ### D-015 Screens: projector mirrors the laptop
 - **Reason:** the brief says the terminal is on the projector too, which only holds when mirrored.
   The laptop panel is therefore also 1920×1080 for layout purposes.
+
+---
+## Phase 1 (2026-12-10)
+
+### D-016 SITL runs with `NAV_DLL_ACT=0` (no ground-station-loss failsafe)
+- **Choice:** `config/px4_sitl_params.txt` sets `NAV_DLL_ACT 0` after boot through PX4's own
+  `px4-param` client. Every name in that file is checked against the pinned build's
+  `parameters.xml` before it is set; an unknown name stops the run.
+- **Alternatives:** run QGroundControl or a MAVLink heartbeat just to satisfy the check; edit
+  PX4's airframe file.
+- **Reason:** PX4's `4001_gz_x500` airframe sets `NAV_DLL_ACT=2`, and with that PX4 refuses to
+  arm ("Preflight Fail: No connection to the GCS"). In this system the ROS 2 autonomy commands
+  the vehicle; there is no GCS. A fake heartbeat would hide the same thing less honestly, and
+  editing PX4's tree would be lost on every re-clone. Link loss is modelled by our comms layer in
+  Phase 4; see `SIM_VS_REALITY.md` #5.
+
+### D-017 GPU gate: sensor load, thresholds, and which rate counts
+- **Choice:** test model `models/x500_sensors` = stock `x500` included unchanged + RGB camera
+  1280×720 @ 30 Hz + 3D GPU LiDAR 16 ch × 1024 samples, 360°, 10 Hz, 100 m (`config/sensors.yaml`).
+  Gate: RTF ≥ 0.8, each sensor's **wall-clock** rate ≥ 80 % of target, and the Gazebo process's
+  own GL renderer (Ogre log) must be the NVIDIA D3D12 adapter. The vehicle sits on the ground
+  for the measurement.
+- **Reason:** wall-clock rate is what the dashboard and any real-time consumer see; sim-time rate
+  is recorded too, to tell "sensor skips frames" apart from "world runs slow".
+- **Result:** go, with the GUI and headless (`STATE.md`). Fallback (lower sensor load, headless)
+  not needed.
+
+### D-018 px4_msgs cloned by `tools/build_ws.sh`, not committed
+- **Choice:** `ros2_ws/src/px4_msgs` is git-ignored; `tools/build_ws.sh` clones tag `v1.18.0` and
+  refuses any other tag.
+- **Reason:** same as PX4 itself (D-002): upstream source pinned by tag, not copied into our history.
+
+### D-019 Launch scripts own process groups and sweep leftovers
+- **Choice:** `tools/sim_common.sh` starts every process (agent, PX4 and the Gazebo it spawns,
+  bridges) with `setsid`, kills each process group on exit or Ctrl-C, then kills anything
+  still matching our patterns, and does the same sweep *before* starting. It also deletes
+  PX4's saved `parameters.bson` / `dataman` so every run starts from airframe defaults.
+- **Alternatives:** `ros2 launch` alone (it does not own the Gazebo processes PX4 forks);
+  relying on `pkill` only.
+- **Reason:** reruns must never collide with a previous (possibly crashed) run.
+
+### D-020 Mesa D3D12 driver forced with `GALLIUM_DRIVER=d3d12`
+- **Choice:** `setup/env.sh` exports it next to `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`.
+- **Reason:** Ubuntu 24.04's current Mesa (25.2.8) falls back to `llvmpipe` (CPU rendering)
+  under WSLg unless asked. With it, `glxinfo` and the Gazebo process both report
+  `D3D12 (NVIDIA GeForce RTX 3070)`, OpenGL 4.6.

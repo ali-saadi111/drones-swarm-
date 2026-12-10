@@ -1,0 +1,21 @@
+# Sensor settings used by models/x500_sensors (Phase 1 GPU gate). Keep in step with model.sdf.
+# "lite" is the fallback load if the full set fails the gate (see docs/DECISIONS.md D-017).
+camera:
+  topic_gz: /swarmsim/camera/image
+  topic_ros: /swarmsim/camera/image
+  width: 1280
+  height: 720
+  rate_hz: 30
+  hfov_rad: 1.5708
+lidar_3d:
+  topic_gz: /swarmsim/lidar/points        # gz publishes the cloud on <topic>/points
+  topic_ros: /swarmsim/lidar/points
+  channels: 16
+  vertical_fov_deg: [-15, 15]
+  horizontal_samples: 1024                 # 360 deg
+  rate_hz: 10
+  range_m: [0.2, 100.0]
+gate:
+  rtf_min: 0.8
+  rate_tolerance: 0.2                      # each sensor within 20 % of its target rate
+  measure_s: 60

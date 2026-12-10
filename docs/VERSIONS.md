@@ -1,8 +1,26 @@
 # Pinned versions
 
-Status: **pinned 2026-12-09, not yet installed on the target machine.** Phase 1 confirms that
-this set builds and flies on the real WSL2 machine; any change after that is recorded here and
-in `DECISIONS.md` (D-001).
+Status: **pinned 2026-12-09; confirmed on the target machine 2026-12-10 (Phase 1).** Any change
+from here on is recorded here and in `DECISIONS.md` (D-001).
+
+## Confirmed on the machine (2026-12-10)
+
+| Component | Installed / measured | How checked |
+|---|---|---|
+| Ubuntu | 24.04.5 LTS, WSL2 kernel 6.18.58.1 | `/etc/os-release`, `verify_setup.sh` |
+| PX4-Autopilot | v1.18.0, `make px4_sitl` built 1196/1196 targets | `git describe --exact-match`, build log |
+| px4_msgs | v1.18.0 | `tools/build_ws.sh` tag check |
+| Gazebo | gz-sim 8.15.0 (Harmonic) | `gz sim --versions` |
+| ROS 2 | Jazzy, `ros_gz_bridge` (vendor packages) exchanges `/clock`, `Image`, `PointCloud2` with PX4's gz-harmonic | Phase 1 hover test + GPU gate |
+| Micro XRCE-DDS Agent | v2.4.3 at `/usr/local/bin/MicroXRCEAgent` | bootstrap + hover test |
+| Mesa | 25.2.8 (needs `GALLIUM_DRIVER=d3d12`, D-020) | `glxinfo -B`, Ogre log |
+| NVIDIA | RTX 3070 8 GB, Windows driver 610.88 | `nvidia-smi` inside WSL |
+| Node.js | v24.24.0 (nvm) | `node --version` |
+
+Topic names in v1.18.0 carry the message version when it is not 0
+(`uxrce_dds_client/utilities.hpp`): `/fmu/out/vehicle_status_v4`,
+`/fmu/out/vehicle_local_position_v1`, `/fmu/out/vehicle_command_ack_v1`; `/fmu/in/*` used here are v0.
+D-004's risk (two copies of the gz libraries) did not show: the Jazzy bridge talks to PX4's Gazebo.
 
 | Component | Pinned | Why this one |
 |---|---|---|

@@ -1,0 +1,9 @@
+# PX4 parameters applied to every SITL vehicle after boot (tools/sim_common.sh, sim_px4_params).
+# One "NAME VALUE" per line. Each name is checked against the pinned build's
+# external/PX4-Autopilot/build/px4_sitl_default/parameters.xml before it is set; an unknown
+# name stops the run. Reasons are in docs/DECISIONS.md.
+
+# D-016: no ground station in this system (the ROS 2 autonomy commands the vehicle), so the
+# gz_x500 airframe default NAV_DLL_ACT=2 ("Return on GCS link loss") blocks arming with
+# "No connection to the GCS". 0 = Disabled. Link loss is emulated by our comms layer (Phase 4).
+NAV_DLL_ACT 0

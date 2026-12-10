@@ -4,6 +4,8 @@ external/
 ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
+# px4_msgs is cloned at the pinned tag by tools/build_ws.sh
+ros2_ws/src/px4_msgs/
 # generated worlds
 worlds/generated/
 # logs and recordings (the demo bag is tracked with LFS, see .gitattributes)
