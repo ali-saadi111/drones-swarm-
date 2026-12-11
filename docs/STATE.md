@@ -1,6 +1,6 @@
 # STATE
 
-_Last updated: 2026-12-11 (Phase 7 done; Phase 8 and the signature demo next)_
+_Last updated: 2026-12-11 (Phases 7 and 8 done; signature demo and deliverables next)_
 
 ## Where we are
 **Phase 7 — Scenarios, metrics, batch runs: done.** A scenario is one YAML file (world, drones,
@@ -19,8 +19,27 @@ relay (`docs/BRIEF_REMAINING.md`).
 | 4 Weather, failures, comms | done (review: D-029 PX4 patch) |
 | 5 Reference autonomy | done |
 | 6 Full dashboard | **done** (Mapbox path not yet seen: no token) |
-| 7 Scenarios, metrics, batch | **done** (findings: GNSS loss spoils the map; separation under noise) |
-| 8 Sim to real | in progress |
+| 7 Scenarios, metrics, batch | **done** (findings: GNSS noise spoils the map; separation under noise) |
+| 8 Sim to real | **done** (a plan; nothing here flies real hardware) |
+
+## Phase 8 acceptance (2026-12-11, `docs/SIM_TO_REAL.md`)
+
+| # | Brief item | Where in SIM_TO_REAL.md | Result |
+|---|---|---|---|
+| 1 | Companion computer (Jetson / Raspberry Pi), wiring | §3a: comparison, TELEM2 serial / Ethernet wiring, power | done |
+| 2 | uXRCE-DDS over serial or Ethernet | §3a: agent commands for both, `UXRCE_DDS_*` parameters | done |
+| 3 | Parameters to re-tune, calibration | §3b calibration order; §3c table (hover thrust, rate/attitude gains, position limits, rotor geometry, sensor offsets, battery) | done |
+| 4 | Replace the radio emulation with real radios | §3e: what `radio/tx`/`rx` maps to, measuring loss/latency, `lost_s` | done |
+| 5 | Safety: geofence, RC override, failsafes, kill switch, NAV_DLL_ACT (D-016) restored | §3d, §2 table | done |
+| 6 | Staged test plan: bench props off, tethered, one drone, swarm | §5, 7 stages (SITL, bench, HIL, tethered, one-drone survey, two drones, full swarm) | done |
+| 7 | Regulations checklist for the owner | §3f fill-in table; §5 end (FOCA / EU "specific" category) | done (owner fills in) |
+| 8 | Every gap, linked to SIM_VS_REALITY.md | §7 + "SVR #n" references (19) | done |
+| 9 | Names checked against v1.18.0 | 53 names: 50 in `parameters.xml`; `UXRCE_DDS_CFG` (board), `COM_RC_OVERRIDE` (absent for MC, said so), `ROS_DOMAIN_ID` (env) | pass |
+| 10 | Batch results carried over | §6 (separation under GNSS noise, map quality vs GNSS noise, link loss, failsafe timing); §4 landing spots (D-044/045) | done |
+
+Not verifiable here: everything in SIM_TO_REAL.md is a plan for hardware this machine does not
+have; MC stick override does not exist in v1.18 (`COM_RC_OVERRIDE` is fixed-wing/VTOL only), so
+the RC takeover is by the flight-mode switch (§3d).
 
 ## Phase 7 acceptance (2026-12-11, `tools/phase7.sh`, 6 drones, lite)
 Batch `logs/batch/phase7/` (report.md, batch.jsonl), copied to `docs/phase7_batch.md`. Inputs of
@@ -36,16 +55,43 @@ every run: `logs/swarm/<run>/inputs/`. Map quality formula: D-040, `tools/map_qu
 | 6 | Shutdown mid-batch | PC went offline after run 8; `batch.sh` made resumable, resumed at run 9, partial run moved to `logs/stale/` | pass |
 
 **Findings (real, not fixed quietly):**
-- GNSS loss spoils the map: after drone 4 loses GPS (gps_radio) its mapper keeps inserting scans
-  while the estimate drifts, so 39 % of mapped cells are ghosts and Q drops to 0.12–0.19 (vs
-  0.47–0.64). Coverage and safety unaffected. Suggested fix: mapper drops scans while PX4 flags
-  the position estimate degraded (`vehicle_local_position.xy_valid` / eph above a limit).
+- GNSS noise spoils the map. Map quality falls with the GNSS noise of the run: Q 0.57–0.64 with
+  none (motor_failure), 0.42–0.60 at ~0.5 m, 0.12–0.36 at ≥1 m (ghosts up to 39 %, median height
+  error 1.1–1.7 m); gusty wind makes it worse (random i08: no GPS loss, 1 m noise, gusts → Q 0.20).
+  Each drone's map is placed by its own noisy estimate (h p95 2–3 m, v p95 3–4 m against truth),
+  so overlapping lanes disagree. *Corrected 2026-12-11:* the first report blamed drone 4's GPS
+  loss in gps_radio; its logs show the mapper had stopped at t=121 s (lane given up) before the
+  estimate drifted (from 123 s, up to 290 m), so it inserted nothing while drifting. A position
+  gate was added anyway (D-043, see below). Real fix for the map: RTK or a map-to-map alignment
+  step (SIM_TO_REAL §6).
 - Separation under GNSS noise: with 1–1.4 m GNSS noise the closest pair came to 3.8–4.7 m against
   the 8 m mission separation (near-miss episodes up to 9 per run); never below 1 m. The agents
   separate on estimated positions; real GNSS noise needs a larger margin or RTK (SIM_TO_REAL §6).
 - Metrics fixes during the batch: airborne time no longer needs the `armed` column (empty in
   some flight logs); a drone's "reaction" counts only within 30 s of the failure. All 19 runs
   re-scored with the fixed `tools/metrics.py` (original lines in `batch.jsonl.orig`).
+
+**Follow-up (same day): gps_radio re-run with the fixes** (`logs/batch/gate/`, `logs/batch/fixes/`;
+Phase 7 runs kept as they were for comparison):
+
+| batch | setup | run | Q | accuracy | ghosts | complete | closest m | near | time s | gated scans | pass |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| phase7 | 4 m pads, no fixes | r1 | 0.118 | 0.252 | 0.39 | 0.765 | 8.29 | 0 | 495.2 | 0 | True |
+| phase7 | 4 m pads, no fixes | r2 | 0.189 | 0.33 | 0.27 | 0.785 | 6.3 | 4 | 497.8 | 0 | True |
+| phase7 | 4 m pads, no fixes | r3 | 0.162 | 0.294 | 0.304 | 0.792 | 4.75 | 1 | 493.6 | 0 | True |
+| gate | 4 m pads, map gate | r1 | 0.326 | 0.46 | 0.146 | 0.829 | 0.64 | 1 | 500.6 | 21 | False |
+| gate | 4 m pads, map gate | r2 | 0.132 | 0.294 | 0.398 | 0.748 | 4.97 | 3 | 498.6 | 23 | True |
+| fixes | 8 m pads, gate, landing wait | r1 | 0.259 | 0.378 | 0.159 | 0.815 | 10.77 | 0 | 445.8 | 23 | True |
+| fixes | 8 m pads, gate, landing wait | r2 | 0.285 | 0.431 | 0.156 | 0.784 | 11.2 | 0 | 440.2 | 20 | True |
+| fixes | 8 m pads, gate, landing wait | r3 | 0.338 | 0.506 | 0.189 | 0.824 | 9.32 | 0 | 442.6 | 22 | True |
+
+- The 0.64 m pass (gate r1) was drone 4, brought home by PX4 after its GPS came back, landing
+  next to drone 1 on the 4 m grid. Fixed by D-044 (wait for it) and D-045 (pads ≥ separation).
+  With both: closest pair 9.3–11.2 m, no near-misses, in 3/3 runs.
+- The map gate (D-043) dropped only 20–23 scans per run; it is not what moves Q. Q varies a lot
+  between identical runs (gate r1 0.33 vs r2 0.13). The fixes batch scored 0.26–0.34 against
+  0.12–0.19 before and finished ~50 s sooner, but three runs are too few to credit any one change;
+  the cause of the low scores stays GNSS noise (finding above).
 
 ## Phase 6 acceptance (2026-12-11)
 Live: `tools/phase6_demo.sh` (6 drones, lite) driven by `dashboard/scripts/live_mission.mjs`.
