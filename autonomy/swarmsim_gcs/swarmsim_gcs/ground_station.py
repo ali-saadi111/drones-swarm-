@@ -76,6 +76,7 @@ class Gcs(Node):
         self.t0 = time.time()
         self.owner = {}
         self.seen = {}                                          # drone -> (state, done, gen) last seen
+        self.why_seen = {}                                      # drone -> reason of its last state change
         self.cov_log = open(os.path.join(self.run, 'gcs_coverage.jsonl'), 'a')
         self.pub_tf = self.create_publisher(TFMessage, 'tf', 100)
         self.pub_static = self.create_publisher(TFMessage, 'tf_static', STATIC)
@@ -179,12 +180,32 @@ class Gcs(Node):
             return
         if st != prev[0]:
             sev = {'failed': 'critical', 'rtl': 'warning', 'paused': 'info'}.get(st, 'info')
-            self.event(f'drone {k}: {prev[0]} -> {st}', sev, k=k, st=st)
+            self.event(f'drone {k}: {self.words(k, prev[0], st, s.get("why"), s.get("bat"))}', sev, k=k, st=st, prev=prev[0], why=s.get('why'))
+            self.why_seen[k] = s.get('why')
         if gen > prev[2] and k == s.get('leader'):
-            self.event(f'lanes re-allocated (generation {gen})', 'warning', k=k, alloc=s.get('alloc'))
+            # the dashboard's debrief counts events that start with "Lanes re-allocated"
+            self.event('lanes re-allocated among the remaining drones', 'warning', k=k, gen=gen, alloc=s.get('alloc'))
         for lane in sorted(done - prev[1]):
             if not any(lane in v[1] for j, v in self.seen.items() if j != k):
-                self.event(f'lane {lane} done', 'info', k=k, lane=lane)
+                self.event(f'lane {lane + 1} done', 'info', k=k, lane=lane)
+
+    # plain words for the dashboard (the agents' logs keep "state A -> B" for the tools)
+    PHRASE = {'boot': 'starting', 'arming': 'arming', 'climb': 'taking off', 'transit': 'flying to its lane',
+              'survey': 'surveying its lane', 'formation': 'flying in formation', 'return': 'flying home',
+              'landing': 'landing', 'landed': 'landed', 'paused': 'holding (mission paused)',
+              'standby': 'waiting on the ground', 'hold': 'holding'}
+
+    def words(self, k, before, st, why, bat=None):
+        if st == 'rtl':
+            return 'battery low, flying home' if why == 'battery' else 'flying home (PX4 return)'
+        if st == 'failed':
+            if why and why.startswith('attitude'):
+                return 'lost control, autonomy stopped'
+            # the battery sent it home first, or is critical now (rtl and failed can fall in one status period)
+            if (before == 'rtl' and self.why_seen.get(k) == 'battery') or (bat is not None and bat < 0.15):
+                return 'PX4 is landing it (battery critical)'
+            return 'PX4 failsafe took over'
+        return self.PHRASE.get(st, st)
 
     def on_photo(self, m):
         p = json.loads(m.data)

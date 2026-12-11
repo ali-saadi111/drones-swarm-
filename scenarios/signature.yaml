@@ -23,7 +23,7 @@ comms: {latency_ms: 20, loss: 0.01}
 gnss: {hstd: 0.5, vstd: 0.9, tau: 60}
 wind:                                  # at = seconds after every drone is airborne
   - {at: 0, speed: 1.5, dir: 250, turb: none}
-  - {at: 40, speed: 6, dir: 250, turb: light, gust_rate: 2, gust_amp: 3}
+  - {at: 55, speed: 6, dir: 250, turb: light, gust_rate: 2, gust_amp: 3}  # sim ~88 s: lanes started
 failures:
   - {drone: 3, kind: battery_critical, at: 70}
 pass: {coverage_min: 0.9, separation_min_m: 1.0}

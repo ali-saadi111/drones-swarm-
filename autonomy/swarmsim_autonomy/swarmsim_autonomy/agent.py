@@ -56,6 +56,7 @@ class Agent(Node):
         self.load_mission(yaml.safe_load(open(path)))
         # --- state
         self.st = 'standby' if self.m.get('standby') else 'boot'
+        self.why = None
         self.paused_from = None   # state to go back to after a pause
         self.aborted = False
         self.t_state = 0.0
@@ -162,6 +163,7 @@ class Agent(Node):
         if s != self.st:
             self.log(f'state {self.st} -> {s}', **kw)
             self.st, self.t_state = s, self.now()
+            self.why = kw.get('why')                      # sent on autonomy/status (the GCS words it)
 
     def on_lp(self, m):
         self.lp = m
@@ -245,7 +247,7 @@ class Agent(Node):
         pk.stamp = self.get_clock().now().to_msg()
         self.pub_tx.publish(pk)
         st = dict(hb, peers={k: round(self.now() - v['rx'], 1) for k, v in self.peers.items()},
-                  leader=self.leader(), lanes_total=len(getattr(self, 'lanes', {})))
+                  leader=self.leader(), lanes_total=len(getattr(self, 'lanes', {})), why=getattr(self, 'why', None))
         self.pub_status.publish(String(data=json.dumps(st)))
 
     def alive(self):

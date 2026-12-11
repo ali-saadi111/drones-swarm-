@@ -551,6 +551,12 @@ the loaded mission. Supporting changes:
   "Battery critical" only after the landing); one alert, not two.
 **Why.** The brief's beat order: checklist all ready, then take-off. Before this the drones
 took off while the checklist was still open and failing.
+**Follow-ups (same day).** The wind rise moved from scenario t = 40 s to 55 s (sim ~88 s),
+after three drones are on their lanes and before the battery (t = 70 s), so the screen shows the
+brief's order: split, map grows, wind, battery. Ground station events and injected events are
+in plain words ("Drone 3: PX4 is landing it (battery critical)", "battery set to 10 %"); the
+agents' logs keep `state A -> B` for the tools. A dashboard opened or seeked mid-replay raises no
+"Stale" / "No data" alert for a drone until it has had one fresh sample.
 **Not changed.** Flight code, PX4 parameters, physics, the failure itself (`battery soc=0.1` at
 70 s after all are airborne), the survey (200 × 210 m at 45 m, 5 m/s).
 **Length.** About 40 s from launch to take-off, then 6.5–7 minutes to the debrief, against "about

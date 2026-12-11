@@ -60,7 +60,7 @@ Camera rates land at Gazebo's 4 ms physics step: 30 Hz is served as ~27.7 Hz.
 | `/dash/drone_k/cloud` | `sensor_msgs/PointCloud2` | 2 Hz | xyz float32, ≤ 2048 points |
 
 | `/gcs/map_preview` | `std_msgs/String` (JSON) | 0.5 Hz | merged map (≤ 6000 cells, grid coarsened to fit), footprints, coverage, per-drone agent state, `mission` {state standby/running/paused/aborted/done, type, name, altitude_m, separation_m}, `plan` {lanes [id,a,b], width_m, waypoints, owner {lane: drone}} |
-| `/gcs/events` | `std_msgs/String` (JSON) | on change | `{t, text, severity, …}`: agent state changes, lane done, lanes re-allocated, mission commands, mission done |
+| `/gcs/events` | `std_msgs/String` (JSON) | on change | `{t, ev, severity, k, …}`: agent state changes in plain words (`drone 3: PX4 is landing it (battery critical)`; machine-readable `st`, `prev`, `why` alongside), lane done (numbered from 1), lanes re-allocated, mission commands, mission done |
 | `/swarm/sim_state` | `std_msgs/String` (JSON), latched + 1 Hz | | `{paused, world}` |
 | `/replay/state` | `std_msgs/String` (JSON) | 4 Hz, replay only | `{pos, dur, playing, rate, sim_t, epoch, bag, marks}` |
 
@@ -161,7 +161,7 @@ Per drone k, namespace `/drone_k` (rates measured in the Phase 5 runs, docs/STAT
 | `fmu/in/vehicle_command` | out | px4_msgs | same | on change (mode, arm, land) | agent |
 | `sim/battery` | in | `sensor_msgs/BatteryState` | depth 10 | 1 Hz | agent |
 | `radio/tx`, `radio/rx` | out / in | `RadioPacket`, JSON heartbeat ≈ 250 B | reliable, depth 500 | 2 Hz | agent |
-| `autonomy/status` | out (downlink) | `std_msgs/String` JSON | depth 10 | 2 Hz | agent |
+| `autonomy/status` | out (downlink) | `std_msgs/String` JSON (heartbeat fields + `peers`, `leader`, `lanes_total`, `why`: reason of the last state change) | depth 10 | 2 Hz | agent |
 | `perception/camera/image`, `perception/lidar/points` | in | Image, PointCloud2 | sensor data | 15 Hz, 5 Hz (lite) | mapper |
 | `tf` (`map` → `drone_k/base_link`), `tf_static` (mounts) | out (downlink) | `tf2_msgs/TFMessage` | depth 50 / transient local | 20 Hz | mapper |
 | `map/scan` | out (downlink) | `PointCloud2` in `drone_k/lidar_link`, voxel-thinned to the map resolution | depth 10 | 5 Hz while flying | mapper |

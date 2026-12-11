@@ -56,6 +56,12 @@ pause, resume, abort, Space). Ctrl-C / SIGTERM stop every process (tested 4 time
 **Not as briefed:** about 40 s to take-off and 6.4 min take-off → debrief, against "about 3
 minutes" (D-046 says why and what shortening would cost).
 Earlier attempts and the faults they found are in `logs/demo_check/superseded/`.
+Follow-ups (D-046): wind rise moved to sim ~88 s (after three drones are on their lanes), plain
+event wording, no "Stale" alerts when a replay is opened mid-way. Re-checked with one run,
+`logs/demo_check/20261211-141606_run1`: 7/7 on screen and in the logs; logs: lanes from sim 63 s,
+wind 88.7 s, battery 103.7 s, banner "Drone 3: Battery critical" at 103.8 s, then "Drone 3: PX4
+is landing it (battery critical)"; 100 % coverage, closest pair 8.3 m, take-off → debrief 6.2 min.
+The replay bag was remade from this run (29.6 MB).
 `npm run verify` after the dashboard changes, against the demo replay (`logs/verify_final.out`):
 342/346. Every layout check passes (contrast, overflow, safe area, presenter text sizes, both
 sizes, both themes). The 4 failures are feature checks written for the Phase 6 motor-failure
@@ -479,17 +485,10 @@ WSL gets 24 GB / 22 processors / 16 GB swap (`.wslconfig`; the old file is `.wsl
   `./demo.sh --replay` first, no simulator). Checked by me only in a headless 1920 × 1080 browser:
   press F11 / P for full screen (browsers allow it only after a key press); smoothness and fps on
   a real GPU browser; readability from the back row (`docs/PROJECTOR_CHECK.md`).
-- **Demo length:** about 40 s to take-off and 6.4 min to the debrief, not the brief's ~3 min.
+- **Demo length:** about 40 s to take-off and 6.2–6.5 min to the debrief, not the brief's ~3 min.
   Shorter needs a smaller area, a lower survey height or faster descent (D-046): your call.
-- **Beat order:** the wind rises (sim ~80 s) before the drones reach their lanes (~100 s); if the
-  story should be "survey, then wind", the wind event moves later in `scenarios/signature.yaml`.
-- **Second banner wording:** 3 s after "Drone 3: Battery critical" a critical event
-  "Drone 3: rtl -> failed" replaces it; it is engineer wording. Say if it should read e.g.
-  "Drone 3: PX4 is landing it" (ground station event text; not changed during the checked runs).
 - **Gazebo window (`./demo.sh --gazebo`):** the 3D view was checked by screenshot (Langnau
   overview; following drone 4); the window's panels and its look on a projector were not seen.
-- **Replay opened mid-way:** a dashboard opened in the middle of a replay first lists
-  "Drone k: Stale" warnings for a moment; harmless, but visible.
 - **Mapbox token:** put `NEXT_PUBLIC_MAPBOX_TOKEN=...` in `dashboard/.env.local`, then
   `cd dashboard && npm run build`. Until then the dashboard shows the fallback map.
 - **Does the 3D world match the satellite map?** Once the token is in, run `./demo.sh --gazebo` and

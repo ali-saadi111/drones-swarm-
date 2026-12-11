@@ -64,6 +64,23 @@ export type Severity = 'info' | 'warning' | 'critical';
 export type Alert = { id: number; t: number; severity: Severity; text: string; source: 'drone' | 'gcs' | 'env' | 'sim'; k?: number; wall: number };
 export type Camera = { url: string; w: number; h: number; stamp: number; rx: number };
 export type SimState = { paused: boolean; world?: string };
+// injected events (/swarm/events) in plain words for the event list and the banner
+const ACTION_WORDS: Record<string, string> = {
+  wind: 'wind changes', calm: 'wind drops', rain: 'rain', fog: 'fog', light: 'light changes',
+  comms: 'radio conditions change', comms_down: 'radio link lost', comms_up: 'radio link back',
+  gps_loss: 'GPS lost', gps_restore: 'GPS back', gps_stuck: 'GPS stuck', gps_jump: 'GPS jumps',
+  gps_degrade: 'GPS degraded', gps_noise: 'normal GPS noise', gps_clean: 'GPS noise off',
+  imu_loss: 'IMU lost', imu_stuck: 'IMU stuck', imu_restore: 'IMU back',
+  motor_off: 'motor failure', motor_restore: 'motor back', thrust: 'thrust reduced',
+  battery: 'battery level set', battery_drain: 'battery draining fast', battery_fail: 'battery failure',
+};
+function actionWords(e: EnvEvent): string {
+  const arg = (k: string) => { const m = new RegExp(`(?:^|\\s)${k}=([\\d.]+)`).exec(e.args ?? ''); return m ? Number(m[1]) : null; };
+  const soc = arg('soc'), speed = arg('speed');
+  if (e.action === 'battery' && soc != null) return `battery set to ${Math.round(soc * 100)} %`;
+  if (e.action === 'wind' && speed != null) return `wind now ${speed} m/s`;
+  return ACTION_WORDS[e.action] ?? e.action.replace(/_/g, ' ');
+}
 export type ReplayMark = { pos: number; t: number | null; severity: Severity; text: string };
 export type ReplayState = { pos: number; dur: number; playing: boolean; rate: number; sim_t: number | null; epoch: number; bag: string; marks: ReplayMark[] };
 
@@ -177,6 +194,9 @@ export function useTelemetry(uiHz = 4) {
   const epoch = useRef<number | null>(null);
   const t0 = useRef<number | null>(null);
   const quietUntil = useRef(0);          // no status alerts right after (re)connecting or a seek
+  // drones with a fresh sample since the page opened / the last seek: until then a drone's
+  // "Stale" / "No data" is the page catching up, not the drone going quiet, so it raises no alert
+  const freshIds = useRef(new Set<number>());
   // sim paused (Space) or replay paused: no new telemetry is expected, so ages don't count as
   // "stale" and no status alerts are raised; 5 s of quiet after it runs again
   const frozen = useRef(false);
@@ -192,6 +212,7 @@ export function useTelemetry(uiHz = 4) {
       tracks.current.clear();
       trails.current.clear();
       lastLevel.current.clear();
+      freshIds.current.clear();
       latest.current = null;
       t0.current = null;
       quietUntil.current = performance.now() + 5000;
@@ -216,6 +237,7 @@ export function useTelemetry(uiHz = 4) {
       client.on('open', () => {
         setLink('live');
         quietUntil.current = performance.now() + 5000;
+        freshIds.current.clear();
         outIds.current.clear();
         for (const topic of OUT_TOPICS)
           outIds.current.set(topic, client!.advertise({ topic, encoding: 'cdr', schemaName: 'std_msgs/msg/String' }));
@@ -297,7 +319,7 @@ export function useTelemetry(uiHz = 4) {
             setEvents((ev) => [...ev.slice(-49), e]);
             const ek = /^drone_(\d+)$/.exec(e.target);
             push({ t: e.t_sim, severity: e.ok ? 'warning' : 'critical', source: 'env', k: ek ? Number(ek[1]) : undefined,
-              text: `${e.target === 'world' ? 'World' : e.target.replace('drone_', 'Drone ')}: ${e.action.replace(/_/g, ' ')}${e.ok ? '' : ' (failed: ' + e.message + ')'}` });
+              text: `${e.target === 'world' ? 'World' : e.target === 'all' ? 'All drones' : e.target.replace('drone_', 'Drone ')}: ${actionWords(e)}${e.ok ? '' : ' (failed: ' + e.message + ')'}` });
           } else if (topic === T_GCS_EV) {
             const e = obj as { t: number; severity: Severity; ev: string; k?: number };
             push({ t: e.t, severity: e.severity, source: 'gcs', text: e.ev.charAt(0).toUpperCase() + e.ev.slice(1), k: e.k });
@@ -348,6 +370,7 @@ export function useTelemetry(uiHz = 4) {
         for (const d of f.drones) {
           const age = d.age_s == null ? null : d.age_s + (frozen.current ? 0 : (performance.now() - f.receivedAt) / 1000);
           const st = droneStatus(d, age);
+          if (age != null && age <= 1.5) freshIds.current.add(d.id);
           const prev = lastLevel.current.get(d.id);
           // one alert per condition: the stale counter and PX4's failsafe after a critical battery
           // (its expected consequence, already named in the first alert) do not raise new ones
@@ -355,6 +378,7 @@ export function useTelemetry(uiHz = 4) {
           if (prev !== key) {
             lastLevel.current.set(d.id, key);
             if (frozen.current || performance.now() < quietUntil.current) continue;
+            if (/No data|Stale/.test(st.word) && !freshIds.current.has(d.id)) continue;
             const sev = SEV_OF_LEVEL[st.level];
             if (sev && prev !== undefined) push({ t: f.t, severity: sev, source: 'drone', k: d.id, text: `Drone ${d.id}: ${st.word.replace(/ \d+ s$/, '')}` });
             else if (!sev && prev && !prev.startsWith('ok') && !/No data|Stale/.test(prev)) push({ t: f.t, severity: 'info', source: 'drone', k: d.id, text: `Drone ${d.id}: OK again` });
