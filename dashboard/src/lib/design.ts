@@ -18,15 +18,20 @@ export function droneInk(id: number) {
 // It shares no hue with the status colours (green / amber / red).
 // The low end starts at a mid blue, so a low drone's bar is still visible on the dark theme.
 export const HEIGHT_STOPS = ['#2B5C9E', '#3474B4', '#3F8CC6', '#5AA5D4', '#7FBDE0', '#AAD5EC', '#DCEFF8'];
-export const HEIGHT_MAX_M = 30;
+export const HEIGHT_MAX_M = 30;      // default; the map and cards pass the mission height range
+// Legend top: a round number above the highest transit layer (survey 50 m + 5 x 8 m = 90 m -> 100 m).
+export function heightMax(missionAlt?: number | null, drones = 6, step = 8) {
+  if (!missionAlt) return HEIGHT_MAX_M;
+  return Math.max(HEIGHT_MAX_M, Math.ceil((missionAlt + step * (drones - 1) + 5) / 10) * 10);
+}
 
 function hexToRgb(h: string) {
   const n = parseInt(h.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
-export function heightColor(altM: number | null | undefined) {
+export function heightColor(altM: number | null | undefined, maxM = HEIGHT_MAX_M) {
   if (altM == null || !Number.isFinite(altM)) return HEIGHT_STOPS[0];
-  const t = Math.min(1, Math.max(0, altM / HEIGHT_MAX_M)) * (HEIGHT_STOPS.length - 1);
+  const t = Math.min(1, Math.max(0, altM / maxM)) * (HEIGHT_STOPS.length - 1);
   const i = Math.min(HEIGHT_STOPS.length - 2, Math.floor(t));
   const f = t - i;
   const a = hexToRgb(HEIGHT_STOPS[i]);

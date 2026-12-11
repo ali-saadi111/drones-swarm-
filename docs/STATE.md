@@ -1,12 +1,14 @@
 # STATE
 
-_Last updated: 2026-12-11 (Phase 5 done; Phase 6 full dashboard next)_
+_Last updated: 2026-12-11 (Phase 6 done; Phase 7 scenarios, metrics, batch next)_
 
 ## Where we are
-**Phase 5 — Reference autonomy: done.** Each drone runs its own agent and mapper (`autonomy/`),
-talking to PX4 only through its ROS 2 topics and to other drones only through the radio. Six drones
-split a 300 m survey block into lanes, photograph it with geotags, build one OctoMap at the ground
-station and re-share the lanes of a failed or low-battery drone. Phase 6 (full dashboard) is next.
+**Phase 6 — Full dashboard: done.** The dashboard now runs a whole mission: draw the area on
+the map, start, pause, resume, abort; inject weather and failures; pre-flight checklist from real
+checks; timeline, event log and critical banner; 3D view; camera feed; presenter mode for a
+projector; replay of any recorded run in the same UI with scrubbing; end-of-mission debrief.
+Space pauses the simulation itself (PX4 lockstep holds, D-037). Phase 7 (scenarios, metrics,
+batch runs) is next.
 
 | Phase | Status |
 |---|---|
@@ -15,8 +17,43 @@ station and re-share the lanes of a failed or low-battery drone. Phase 6 (full d
 | 2 Multi-drone, sensors, dashboard | done (one item under review: D-023 lite default) |
 | 3 World | done (review: D-026 centre, D-027 builder) |
 | 4 Weather, failures, comms | done (review: D-029 PX4 patch) |
-| 5 Reference autonomy | **done** |
-| 6–8 | not started |
+| 5 Reference autonomy | done |
+| 6 Full dashboard | **done** (Mapbox path not yet seen: no token) |
+| 7–8 | not started |
+
+## Phase 6 acceptance (2026-12-11)
+Live: `tools/phase6_demo.sh` (6 drones, lite) driven by `dashboard/scripts/live_mission.mjs`.
+Recorded: `dashboard/scripts/verify.mjs` against a replay of a full survey with a motor failure
+(`tools/replay.sh <bag>`), every view × 1920×1080 / 1280×720 × dark / light × normal / presenter.
+Screenshots: `docs/screenshots/phase6/` (checked by eye).
+
+| # | Criterion | Measured | Result |
+|---|---|---|---|
+| 1 | Live map: trails, cased paths, numbered markers, interpolation, partitions, wind | partitions 5, redrawn on re-allocation; marker moves between 4 Hz frames | pass |
+| 2 | 3D view: swarm + growing map, dark bg, ground grid, size var, AA | 6 drones, 4–5 k points, antialias on, point size follows +/- | pass |
+| 3 | Telemetry cards (battery, alt, speed, GPS, mode, attitude, health, failures) | all present; card + banner + timeline mark change together | pass |
+| 4 | Camera: JPEG, aspect kept, ≤ 2x, overlay, "no signal" ≠ "stalled" | 320×180 contain, scale ≤ 2; both states shown | pass |
+| 5 | Mission panel: draw, start, pause, resume, abort (live) | live_mission 12/12 | pass |
+| 6 | Scenario panel live; event log + alerts with severity | injection live; replay says why it is off | pass |
+| 7 | Presenter: P, cursor 3 s, no scrollbars, text ≥ 20 px, figures ≥ 48 px, 4 % safe area, banner ≥ 8 s | all automated, every view, both sizes and themes | pass |
+| 8 | Pre-flight checklist from real checks | 11 lines; "Not checked yet" before each runs; failures shown | pass |
+| 9 | Timeline, follow camera, keys 1-9/F/Space/M/P/T/+/-/? | ignored while typing; Space never presses a focused button | pass |
+| 10 | Does pausing Gazebo trip PX4 failsafes or break lockstep? | 19 s pause mid-hover: no failsafe, no time gap, hover 3 cm → Space pauses the sim (D-037) | pass |
+| 11 | Replay from a ROS 2 bag with scrubbing, same UI | `tools/replay.sh`; scrub seeks and re-sends state | pass |
+| 12 | Debrief ≤ 6 figures; /calibrate + PROJECTOR_CHECK.md | 6 figures; 5-minute table | pass |
+| 13 | Stale / loading / empty / error states on every panel | offline and stale tested | pass |
+| 14 | Mapbox: token or labelled fallback; terms read before caching | fallback labelled; terms §1.9/§2.8.1 → no tile cache | pass |
+| 15 | Build-failing checks: axe contrast, min text, overflow, safe area | `npm run verify`: 346/346 (every view, both sizes, themes, modes; data on screen checked first) | pass |
+| 16 | Dashboard fps, 6-drone sim, 1920×1080 | 31–32 fps 2D and 3D in Chrome on the RTX 3070 (= that window's rAF cap) | pass |
+
+Notes:
+- The fps figure is from the Claude browser pane (Windows Chrome, GPU). Headless Chromium in WSL
+  renders on the CPU (SwiftShader) and gets 2–10 fps while it shares the CPU with the sim; that is
+  the test harness, not the dashboard. No sim fidelity was reduced.
+- Map markers, trails and partitions are drawn on a canvas, so axe cannot check their contrast;
+  drone colours were checked against both themes by hand and on /calibrate.
+- The bag recorder sometimes ended without writing `metadata.yaml`; `sim_cleanup` now stops it
+  first and rebuilds the index if needed (`ros2 bag reindex`).
 
 ## Phase 5 acceptance (2026-12-10, `tools/phase5.sh`, 6 drones, lite)
 
@@ -178,6 +215,11 @@ browser runs on Windows and will differ**; checked from Windows only that the pa
 and the bridge port answer.
 
 ## What works
+- Phase 6: `tools/phase6_demo.sh` (6 drones, standby survey: draw the area, press Start),
+  `tools/replay.sh BAG [--rate X] [--paused]` (any run recorded with `DASH_RECORD=1`),
+  dashboard `/calibrate`, `npm run lint`, `npm run verify` (build-failing layout/contrast checks
+  and feature tests against a replay), `dashboard/scripts/live_mission.mjs` (live end to end);
+  docs `docs/DASHBOARD.md`, `docs/PROJECTOR_CHECK.md`.
 - World pipeline: `tools/fetch_world_data.py`, `tools/frame_world.py`, `tools/build_world.py`
   (`worlds/<name>.yaml` → `worlds/generated/<name>/{full,lite}/`), `tools/phase3_survey.sh`
   (GPS + terrain check), `tools/gz_shots.sh` (Gazebo GUI pictures from set viewpoints).
@@ -213,7 +255,9 @@ and the bridge port answer.
 - Trees, wires and the rail masts are modelled (positions partly invented: SIM_VS_REALITY
   #17, #18); no sensor has been pointed at them yet (Phase 5).
 - swissALTI3D's own required source wording not found (English pages); we credit "© swisstopo".
-- Dashboard measured only in headless Chromium in WSL; not yet on the Windows projector browser.
+- Dashboard fps measured in Windows Chrome (GPU) at 1920×1080: 31–32 fps, which is that
+  window's own refresh cap; not yet on the projector PC itself.
+- Space pauses the whole simulation; with several dashboards open, any of them can pause it.
 - The shot checker flags one element per card as overflowing by < 1 px at 1920×1080; nothing is
   visibly cut off in the screenshots.
 - Map markers are drawn on canvas, so axe does not check them; their colours have dark + white

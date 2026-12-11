@@ -1,4 +1,4 @@
-# Interface (Phases 1-5)
+# Interface (Phases 1-6)
 
 What a drone looks like from ROS 2 and from the dashboard. Everything here is generated from
 `config/swarm.yaml` + `config/sensors.yaml` by `tools/swarm_config.py`; `k` is the drone number
@@ -58,6 +58,24 @@ Camera rates land at Gazebo's 4 ms physics step: 30 Hz is served as ~27.7 Hz.
 | `/swarm/telemetry` | `std_msgs/String` (JSON) | 4 Hz | every drone: id, role, armed, mode, lat/lon, alt above take-off, speed, attitude, battery, GPS fix, age of its data |
 | `/dash/drone_k/image` | `sensor_msgs/CompressedImage` | 2 Hz | JPEG, 320 px wide (320×180) |
 | `/dash/drone_k/cloud` | `sensor_msgs/PointCloud2` | 2 Hz | xyz float32, ≤ 2048 points |
+
+| `/gcs/map_preview` | `std_msgs/String` (JSON) | 0.5 Hz | merged map (≤ 6000 cells, grid coarsened to fit), footprints, coverage, per-drone agent state, `mission` {state standby/running/paused/aborted/done, type, name, altitude_m, separation_m}, `plan` {lanes [id,a,b], width_m, waypoints, owner {lane: drone}} |
+| `/gcs/events` | `std_msgs/String` (JSON) | on change | `{t, text, severity, …}`: agent state changes, lane done, lanes re-allocated, mission commands, mission done |
+| `/swarm/sim_state` | `std_msgs/String` (JSON), latched + 1 Hz | | `{paused, world}` |
+| `/replay/state` | `std_msgs/String` (JSON) | 4 Hz, replay only | `{pos, dur, playing, rate, sim_t, epoch, bag, marks}` |
+
+From the dashboard (bridge `client_topic_whitelist`; nothing else can be published):
+
+| Topic | Content |
+|---|---|
+| `/gcs/mission_cmd` | `{cmd: start, mission: {type: survey, altitude_m, area: {center, size, heading_deg}} or {type: formation, altitude_m, formation: {waypoints}}, drones: [k…]}` (start only while the ground station is in standby; merged over `autonomy/missions/<type>_langnau.yaml`); `{cmd: pause|resume|abort}`. The ground station relays to each `/drone_k/autonomy/command`. |
+| `/swarm/sim_control` | `{pause: bool}` or `{cmd: toggle}` → Gazebo world control (DECISIONS D-037) |
+| `/replay/control` | `{cmd: play|pause|toggle}`, `{cmd: seek, pos}`, `{cmd: rate, rate}` |
+
+Agent commands (`/drone_k/autonomy/command`, `std_msgs/String` JSON): an agent started with a
+mission that has `standby: true` waits on the ground until `start` (with the team and mission);
+`pause` holds position from transit/survey/formation/return, `resume` continues, `abort` returns
+home and lands (or stays on the ground if not yet airborne).
 
 Only these topics are offered on the socket (bridge topic whitelist); raw sensor streams never
 leave the machine. Bridge: see DECISIONS D-006.

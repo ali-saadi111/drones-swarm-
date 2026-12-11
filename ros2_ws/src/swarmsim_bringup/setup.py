@@ -23,6 +23,8 @@ setup(
             'sensor_check = swarmsim_bringup.sensor_check:main',
             'dashboard_feed = swarmsim_bringup.dashboard_feed:main',
             'survey_check = swarmsim_bringup.survey_check:main',
+            'replay = swarmsim_bringup.replay:main',
+            'sim_control = swarmsim_bringup.sim_control:main',
         ],
     },
 )

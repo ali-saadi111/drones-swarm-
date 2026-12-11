@@ -17,7 +17,7 @@ import rclpy
 
 INFRA = re.compile(r'^(env_manager|sensor_fx|comms_relay|battery_model|flight_log|comms_probe|scenario|inject_cli|'
                    r'isolation_check|dashboard_feed|foxglove_bridge|ros_gz_bridge|parameter_bridge|hover_test(_\d+)?|'
-                   r'survey_check|sensor_rates|sensor_check|_ros2cli_\d+|transform_listener_impl_\w+|rosbridge\w*|rosapi\w*)$')
+                   r'survey_check|sensor_rates|sensor_check|sim_control|replay|rosbag2_recorder|_ros2cli_\d+|transform_listener_impl_\w+|rosbridge\w*|rosapi\w*)$')
 ALLOWED_GLOBAL = {'/clock', '/parameter_events', '/rosout'}
 DRONE = re.compile(r'^/drone_(\d+)(/|$)')
 # Ground station (namespace /gcs, Phase 5): may read every drone's downlink, nothing else of theirs.

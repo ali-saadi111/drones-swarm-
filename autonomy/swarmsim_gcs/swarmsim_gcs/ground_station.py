@@ -11,12 +11,18 @@ Out:
                             thinned server-side to a coarse grid (preview_cell_m, capped at
                             preview_max points), photo footprints, coverage, drone states
   /gcs/coverage             std_msgs/String JSON: covered fraction of the survey area
+  /gcs/events               std_msgs/String JSON, one per event: drone state changes, lanes done,
+                            re-allocations, mission commands (sim time `t`, `severity`)
+Uplink (Phase 6, dashboard mission panel): /gcs/mission_cmd (std_msgs/String JSON)
+  {"cmd": "start", "mission": {...partial...}, "drones": [ids]} merged over the template for its
+  type (`mission_dir`/survey_langnau.yaml or formation_langnau.yaml) and sent to each
+  /drone_k/autonomy/command; {"cmd": "pause"|"resume"|"abort", "drones": [ids]} relayed as is.
 Coverage = area of the survey rectangle inside at least one photo footprint / rectangle area,
 rasterised on a coverage_cell_m grid (docs/INTERFACE.md "Coverage").
 Writes $RUN_DIR/gcs_coverage.jsonl and, at exit, gcs_coverage.png and the final numbers.
 """
+import copy
 import json
-import math
 import os
 import sys
 import time
@@ -52,12 +58,50 @@ def in_poly(xs, ys, poly):
 class Gcs(Node):
     def __init__(self):
         super().__init__('ground_station')
-        self.m = yaml.safe_load(open(self.declare_parameter('mission', '').value))
+        mpath = self.declare_parameter('mission', '').value
+        self.m = yaml.safe_load(open(mpath))
+        self.mission_dir = self.declare_parameter('mission_dir', os.path.dirname(mpath)).value
         self.n = int(self.declare_parameter('drones', 1).value)
         self.cell = float(self.declare_parameter('preview_cell_m', 2.0).value)
         self.max_pts = int(self.declare_parameter('preview_max', 6000).value)
-        cc = float(self.declare_parameter('coverage_cell_m', 1.0).value)
+        self.cc = float(self.declare_parameter('coverage_cell_m', 1.0).value)
         self.run = os.environ.get('RUN_DIR', '.')
+        self.mission_state = 'standby' if self.m.get('standby') else 'running'
+        self.setup_mission()
+        self.photos = []
+        self.status = {}
+        self.voxels = None
+        self.t0 = time.time()
+        self.owner = {}
+        self.seen = {}                                          # drone -> (state, done, gen) last seen
+        self.cov_log = open(os.path.join(self.run, 'gcs_coverage.jsonl'), 'a')
+        self.pub_tf = self.create_publisher(TFMessage, 'tf', 100)
+        self.pub_static = self.create_publisher(TFMessage, 'tf_static', STATIC)
+        self.pub_cloud = self.create_publisher(PointCloud2, 'cloud_in', 20)
+        self.pub_prev = self.create_publisher(String, 'map_preview', 2)
+        self.pub_cov = self.create_publisher(String, 'coverage', 10)
+        self.pub_ev = self.create_publisher(String, 'events', 50)
+        self.pub_cmd = {}
+        self.scans = 0
+        for k in range(1, self.n + 1):
+            base = f'/drone_{k}'
+            self.create_subscription(TFMessage, base + '/tf', self.pub_tf.publish, 50)
+            self.create_subscription(TFMessage, base + '/tf_static', self.pub_static.publish, STATIC)
+            self.create_subscription(PointCloud2, base + '/map/scan', self.on_scan, 10)
+            self.create_subscription(String, base + '/map/photo', self.on_photo, 50)
+            self.create_subscription(String, base + '/autonomy/status', self.on_status, 10)
+            self.pub_cmd[k] = self.create_publisher(String, base + '/autonomy/command', 10)
+        self.create_subscription(PointCloud2, 'octomap_point_cloud_centers', self.on_octo, 2)
+        self.create_subscription(String, 'mission_cmd', self.on_mission_cmd, 10)
+        self.create_timer(2.0, self.preview)
+        self.get_logger().info(f'ground station up for {self.n} drones ({self.mission_state})')
+
+    def event(self, text, severity='info', **kw):
+        rec = dict(t=round(self.get_clock().now().nanoseconds * 1e-9, 2), severity=severity, ev=text, **kw)
+        self.pub_ev.publish(String(data=json.dumps(rec)))
+
+    def setup_mission(self):
+        cc = self.cc
         self.survey = None
         if self.m.get('type', 'survey') == 'survey':
             a, cam = self.m['area'], self.m.get('camera', {})
@@ -72,28 +116,41 @@ class Gcs(Node):
             self.gx, self.gy = gx[m], gy[m]
             self.cov = np.zeros(self.gx.shape, np.uint16)       # photos per cell
             self.cov_by = {}                                    # drone -> covered mask
-            self.cc = cc
-        self.photos = []
-        self.status = {}
-        self.voxels = None
-        self.t0 = time.time()
-        self.cov_log = open(os.path.join(self.run, 'gcs_coverage.jsonl'), 'a')
-        self.pub_tf = self.create_publisher(TFMessage, 'tf', 100)
-        self.pub_static = self.create_publisher(TFMessage, 'tf_static', STATIC)
-        self.pub_cloud = self.create_publisher(PointCloud2, 'cloud_in', 20)
-        self.pub_prev = self.create_publisher(String, 'map_preview', 2)
-        self.pub_cov = self.create_publisher(String, 'coverage', 10)
-        self.scans = 0
-        for k in range(1, self.n + 1):
-            base = f'/drone_{k}'
-            self.create_subscription(TFMessage, base + '/tf', self.pub_tf.publish, 50)
-            self.create_subscription(TFMessage, base + '/tf_static', self.pub_static.publish, STATIC)
-            self.create_subscription(PointCloud2, base + '/map/scan', self.on_scan, 10)
-            self.create_subscription(String, base + '/map/photo', self.on_photo, 50)
-            self.create_subscription(String, base + '/autonomy/status', self.on_status, 10)
-        self.create_subscription(PointCloud2, 'octomap_point_cloud_centers', self.on_octo, 2)
-        self.create_timer(2.0, self.preview)
-        self.get_logger().info(f'ground station up for {self.n} drones')
+
+    def on_mission_cmd(self, m):
+        try:
+            c = json.loads(m.data)
+        except ValueError:
+            return self.event('mission command not understood', 'warning')
+        cmd = c.get('cmd')
+        drones = [int(k) for k in c.get('drones') or range(1, self.n + 1)]
+        if cmd == 'start':
+            if self.mission_state != 'standby':
+                return self.event('start refused: a mission already ran (restart the sim)', 'warning')
+            want = c.get('mission') or {}
+            kind = want.get('type', 'survey')
+            base = yaml.safe_load(open(os.path.join(self.mission_dir, f'{kind}_langnau.yaml')))
+            mission = merge(base, want)
+            mission['reference'] = self.m['reference']
+            mission.pop('standby', None)
+            mission['name'] = want.get('name', f'dashboard {kind}')
+            self.m = mission
+            self.setup_mission()
+            self.photos, self.cov_by, self.owner = [], {}, {}
+            self.mission_state = 'running'
+            for k in drones:
+                self.pub_cmd[k].publish(String(data=json.dumps({'cmd': 'start', 'mission': mission, 'drones': drones})))
+            self.event(f'mission started: {kind}', 'info', drones=drones, mission=want)
+        elif cmd in ('pause', 'resume', 'abort'):
+            for k in drones:
+                self.pub_cmd[k].publish(String(data=json.dumps({'cmd': cmd})))
+            if cmd == 'pause':
+                self.mission_state = 'paused'
+            elif cmd == 'resume':
+                self.mission_state = 'running'
+            else:
+                self.mission_state = 'aborted'
+            self.event(f'mission {cmd}', 'warning' if cmd == 'abort' else 'info', drones=drones)
 
     def on_scan(self, m):
         self.scans += 1
@@ -101,7 +158,23 @@ class Gcs(Node):
 
     def on_status(self, m):
         s = json.loads(m.data)
-        self.status[s['k']] = s
+        k = s['k']
+        self.status[k] = s
+        st, done, gen = s.get('st'), set(s.get('done') or []), s.get('gen', 0)
+        prev = self.seen.get(k)
+        self.seen[k] = (st, done, gen)
+        for lid in s.get('q') or []:
+            self.owner[lid] = k                          # lane -> drone that holds it (last seen)
+        if prev is None:
+            return
+        if st != prev[0]:
+            sev = {'failed': 'critical', 'rtl': 'warning', 'paused': 'info'}.get(st, 'info')
+            self.event(f'drone {k}: {prev[0]} -> {st}', sev, k=k, st=st)
+        if gen > prev[2] and k == s.get('leader'):
+            self.event(f'lanes re-allocated (generation {gen})', 'warning', k=k, alloc=s.get('alloc'))
+        for lane in sorted(done - prev[1]):
+            if not any(lane in v[1] for j, v in self.seen.items() if j != k):
+                self.event(f'lane {lane} done', 'info', k=k, lane=lane)
 
     def on_photo(self, m):
         p = json.loads(m.data)
@@ -133,26 +206,54 @@ class Gcs(Node):
         t = self.get_clock().now().nanoseconds * 1e-9
         cov = self.coverage()
         pts, nvox = [], 0
+        cell = self.cell
         if self.voxels is not None:
             nvox = len(self.voxels)
-            g = np.unique(np.floor(self.voxels / self.cell).astype(np.int32), axis=0)
-            if len(g) > self.max_pts:                    # keep the highest cell of each column first
+            # the whole map within preview_max points: keep the highest cell of each column, and
+            # if there are still too many columns, coarsen the grid (1.25x steps) until they fit
+            while True:
+                g = np.unique(np.floor(self.voxels / cell).astype(np.int32), axis=0)
+                if len(g) <= self.max_pts:
+                    break
                 g = g[np.lexsort((-g[:, 2], g[:, 1], g[:, 0]))]
                 _, first = np.unique(g[:, :2], axis=0, return_index=True)
-                g = g[first][:self.max_pts]
-            pts = ((g + 0.5) * self.cell).round(1).tolist()
-        msg = {'t': round(t, 1), 'frame': 'map', 'reference': self.m['reference'], 'cell_m': self.cell,
+                g = g[first]
+                if len(g) <= self.max_pts:
+                    break
+                cell *= 1.25
+            pts = ((g + 0.5) * cell).round(1).tolist()
+        if self.mission_state in ('running', 'aborted') and self.status and \
+                all(s.get('st') in ('landed', 'failed', 'standby') for s in self.status.values()) and \
+                any(s.get('st') in ('landed', 'failed') for s in self.status.values()):
+            self.mission_state = 'done'
+            self.event('mission done: every drone landed or failed', 'info')
+        msg = {'t': round(t, 1), 'frame': 'map', 'reference': self.m['reference'], 'cell_m': round(cell, 2),
                'voxels_full': nvox, 'points': pts, 'coverage': cov, 'scans': self.scans,
                'area': self.survey.corners() if self.survey else None,
                'footprints': [[p['k'], p['footprint']] for p in self.photos[-400:] if p.get('footprint')],
-               'drones': {k: {'st': s.get('st'), 'p': s.get('p'), 'q': s.get('q'), 'done': s.get('done')}
-                          for k, s in self.status.items()}}
+               'drones': {k: {'st': s.get('st'), 'p': s.get('p'), 'q': s.get('q'), 'done': s.get('done'),
+                              'cur': s.get('cur'), 'home': s.get('home')}
+                          for k, s in self.status.items()},
+               'mission': {'state': self.mission_state, 'type': self.m.get('type', 'survey'), 'name': self.m.get('name'),
+                           'standby': bool(self.m.get('standby')), 'altitude_m': self.m.get('altitude_m'),
+                           'separation_m': self.m.get('separation_m')},
+               'plan': self.plan_json()}
         self.pub_prev.publish(String(data=json.dumps(msg, separators=(',', ':'))))
         if cov:
             rec = dict(cov, t=round(t, 1), voxels=nvox)
             self.cov_log.write(json.dumps(rec) + '\n')
             self.cov_log.flush()
             self.pub_cov.publish(String(data=json.dumps(rec)))
+
+    def plan_json(self):
+        """lanes (id, start, end) with their strip width, and formation waypoints, mission ENU"""
+        out = {'lanes': [], 'width_m': None, 'waypoints': None, 'owner': {str(k): v for k, v in self.owner.items()}}
+        if self.survey is not None:
+            out['lanes'] = [[l.id, [round(v, 1) for v in l.a], [round(v, 1) for v in l.b]] for l in self.survey.lanes]
+            out['width_m'] = round(self.survey.lane_spacing, 1)
+        if self.m.get('type') == 'formation':
+            out['waypoints'] = self.m['formation']['waypoints']
+        return out
 
     def finish(self):
         cov = self.coverage()
@@ -179,6 +280,14 @@ class Gcs(Node):
             fig.savefig(os.path.join(self.run, 'gcs_coverage.png'), dpi=110, bbox_inches='tight')
         except Exception as e:  # noqa: BLE001
             self.get_logger().warn(f'plot failed: {e}')
+
+
+def merge(a, b):
+    """deep merge b over a (dicts); lists and scalars of b replace a's"""
+    out = copy.deepcopy(a)
+    for k, v in b.items():
+        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
 
 
 def main():

@@ -27,6 +27,9 @@ SIM_PATTERNS=(
   "swarmsim_bringup/sensor_rates"
   "swarmsim_bringup/sensor_check"
   "swarmsim_bringup/dashboard_feed"
+  "swarmsim_bringup/sim_control"
+  "swarmsim_bringup/replay"
+  "ros2 bag record"
   "lib/swarmsim_env/"
   "lib/swarmsim_autonomy/"
   "lib/swarmsim_gcs/"
@@ -60,9 +63,29 @@ sim_sweep() {   # kill anything matching our patterns (leftovers from any earlie
 }
 
 sim_cleanup() {
-  local g
+  local g i
+  # the bag recorder first and alone (it must write its index); if it still did not, rebuild it
+  if [ -f "$RUN_DIR/bag_record.pid" ]; then
+    g=$(cat "$RUN_DIR/bag_record.pid")
+    kill -INT -- "-$g" 2>/dev/null || true
+    for i in $(seq 40); do kill -0 -- "-$g" 2>/dev/null || break; sleep 0.5; done
+    kill -KILL -- "-$g" 2>/dev/null || true
+    if [ -d "$RUN_DIR/bag" ] && [ ! -f "$RUN_DIR/bag/metadata.yaml" ]; then
+      ros2 bag reindex -s mcap "$RUN_DIR/bag" >>"$RUN_DIR/bag_record.log" 2>&1 \
+        && sim_log "bag index rebuilt (recorder did not write it)"
+    fi
+    rm -f "$RUN_DIR/bag_record.pid"
+  fi
   for g in "${SIM_PGIDS[@]:-}"; do [ -n "$g" ] && kill -INT -- "-$g" 2>/dev/null || true; done
-  sleep 2
+  # wait (max 15 s) for everything to exit on its own: the bag recorder needs a few seconds to
+  # write its index, PX4 to close its log
+  local i alive
+  for i in $(seq 30); do
+    alive=0
+    for g in "${SIM_PGIDS[@]:-}"; do [ -n "$g" ] && kill -0 -- "-$g" 2>/dev/null && alive=1; done
+    [ $alive = 0 ] && break
+    sleep 0.5
+  done
   for g in "${SIM_PGIDS[@]:-}"; do [ -n "$g" ] && kill -KILL -- "-$g" 2>/dev/null || true; done
   SIM_PGIDS=()
   sim_sweep INT || true; sleep 1

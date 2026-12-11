@@ -52,7 +52,7 @@ t0=$(date +%s)
 while :; do
   fin=0
   for k in $(seq 1 "$N"); do
-    grep -qE '"ev": "state [a-z]+ -> (landed|failed)"' "$RUN_DIR/agent_$k.log" 2>/dev/null && fin=$((fin + 1))
+    grep -qE '"ev": "(state [a-z]+ -> (landed|failed)|mission started without me)"' "$RUN_DIR/agent_$k.log" 2>/dev/null && fin=$((fin + 1))
   done
   [ "$fin" -ge "$N" ] && { log "all agents finished"; break; }
   [ $(( $(date +%s) - t0 )) -gt "$TIMEOUT" ] && { log "timeout after ${TIMEOUT}s ($fin/$N finished)"; break; }

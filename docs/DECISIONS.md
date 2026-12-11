@@ -423,3 +423,33 @@ no photos (coverage 80 % in the failure run). Reproduced with idle participants:
 listener fail, 5 + the same work. `config/fastdds_localhost.xml` (loaded by `setup/env.sh`) keeps
 discovery on 127.0.0.1 only, keeps shared memory, and widens the range to 200; 40 + talker/listener
 then work. Anything started without `setup/env.sh` falls back to the narrow default.
+
+### D-036 Replay from a ROS 2 bag through the same bridge (Phase 6)
+Replay reuses the live path instead of a second data loader: `ros2 bag record` (MCAP) of the
+dashboard topics (`DASH_RECORD=1`, point clouds left out: the map preview already carries the map),
+and a small replay node (`swarmsim_bringup/replay`) that publishes the bag on the original topics
+in real time, with `/replay/control` (play, pause, toggle, seek, rate) and `/replay/state` (4 Hz:
+position, length, playing, marks pre-scanned from the event topics). The dashboard needs no replay
+code beyond the scrubber and a history reset when the replay epoch changes. rosbag2's own player
+was not used because a seek must also re-send every event up to that point and the latest
+environment / sim state / map preview, so the panels are complete right after a jump.
+
+### D-037 Space pauses the simulation, not only the view (Phase 6)
+Brief: test whether pausing/resuming Gazebo trips PX4 failsafes or breaks lockstep; if so, pause
+only the dashboard. `tools/phase6_pause_test.sh`: 2 drones hovering at 5 m for 60 s, Gazebo paused
+for 19 s wall time in the middle (`gz service … WorldControl pause: true`), then resumed. Result
+(logs/swarm/20261211-031314-n2-lite): no failsafe flags, nav states only 14/18/4 (offboard, then
+land and auto-loiter as commanded), no gaps in sim time, hover error RMS 3 cm, both drones pass.
+PX4 SITL runs in lockstep on Gazebo's clock, so a paused world simply stops time for it. Space
+therefore pauses the world through `/swarm/sim_control` (`sim_control` node, gz WorldControl);
+`/swarm/sim_state` tells the dashboard. While paused the dashboard doesn't age telemetry and raises
+no status alerts (no data is expected), with 5 s of quiet after resuming. In replay, Space pauses
+the replay. Re-checked live with 6 surveying drones (scripts/live_mission.mjs): sim time stopped,
+resumed, mission continued.
+
+### D-038 TypeScript 5.9 in the dashboard, ESLint with eslint-config-next (Phase 6)
+The brief asks for lint. `eslint-config-next` 16.5 (typescript-eslint) does not support
+TypeScript 7, and npm overrides did not reach the nested peer dependency, so the dashboard pins
+`typescript` 5.9.3 (type-check unchanged: clean). Flat config `dashboard/eslint.config.mjs`
+(core-web-vitals + typescript), `npm run lint` = `eslint src`. Installed with
+`--legacy-peer-deps` like the rest of the dashboard.

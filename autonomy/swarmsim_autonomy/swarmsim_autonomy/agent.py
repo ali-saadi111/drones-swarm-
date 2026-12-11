@@ -13,10 +13,13 @@ Radio heartbeat (2 Hz, JSON, ~200 B): {"k":id,"t":sim,"p":[e,n,u],"v":[ve,vn],"s
  "done":[lane ids],"q":[queued lane ids],"cur":[lane, fraction],"alloc":{lane:drone},"gen":n,
  "bat":soc}. Peers older than `lost_s` are lost.
 Downlink to the ground station: /drone_k/autonomy/status (std_msgs/String JSON, 2 Hz).
+Uplink from the ground station: /drone_k/autonomy/command (std_msgs/String JSON):
+  {"cmd": "start", "mission": {...}, "drones": [ids]}  a drone waiting in `standby` (mission file
+      with `standby: true`) loads the mission and flies it with the listed drones;
+  {"cmd": "pause"} hold position; {"cmd": "resume"}; {"cmd": "abort"} drop the work, go home, land.
 """
 import json
 import math
-import os
 import sys
 
 import rclpy
@@ -30,8 +33,8 @@ from sensor_msgs.msg import BatteryState
 from std_msgs.msg import String
 from swarmsim_interfaces.msg import RadioPacket
 
-from .geo import Enu, quat_ned_frd_to_euler, wrap
-from .plan import Lane, Survey, reallocate
+from .geo import Enu, quat_ned_frd_to_euler
+from .plan import Survey, reallocate
 
 PX4_QOS = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                      history=HistoryPolicy.KEEP_LAST, depth=1)
@@ -46,27 +49,13 @@ class Agent(Node):
         super().__init__('agent')
         self.me = int(self.get_namespace().strip('/').split('_')[-1])
         path = self.declare_parameter('mission', '').value
-        self.m = yaml.safe_load(open(path))
         self.n = int(self.declare_parameter('drones', 1).value)
-        cam = self.m.get('camera', {})
-        ref = self.m['reference']
-        self.enu = Enu(ref['lat'], ref['lon'], ref['alt'])
-        self.kind = self.m.get('type', 'survey')
-        self.speed = float(self.m.get('speed_ms', 5.0))
-        self.alt = float(self.m['altitude_m'])
-        self.sep = float(self.m.get('separation_m', 8.0))
-        self.avoid = float(self.m.get('avoid_m', 2.5 * self.sep))
-        self.lost_s = float(self.m.get('lost_s', 6.0))
-        self.rtl_soc = float(self.m.get('rtl_soc', 0.25))
-        self.transit_alt = self.alt + float(self.m.get('transit_step_m', 3.0)) * (self.me - 1)
-        if self.kind == 'survey':
-            a = self.m['area']
-            self.survey = Survey(tuple(a['center']), tuple(a['size']), a.get('heading_deg', 0.0), self.alt,
-                                 cam.get('hfov_rad', 1.5708), cam.get('width_px', 640), cam.get('height_px', 360),
-                                 a.get('overlap', 0.75), a.get('sidelap', 0.6), a.get('run_in_m', 10.0))
-            self.lanes = {l.id: l for l in self.survey.lanes}
+        self.team = list(range(1, self.n + 1))     # drones flying this mission
+        self.load_mission(yaml.safe_load(open(path)))
         # --- state
-        self.st = 'boot'
+        self.st = 'standby' if self.m.get('standby') else 'boot'
+        self.paused_from = None   # state to go back to after a pause
+        self.aborted = False
         self.t_state = 0.0
         self.lp = None          # vehicle_local_position
         self.status = None
@@ -96,6 +85,7 @@ class Agent(Node):
         self.create_subscription(VehicleLandDetected, 'fmu/out/vehicle_land_detected', lambda m: setattr(self, 'landed', m), q)
         self.create_subscription(BatteryState, 'sim/battery', lambda m: setattr(self, 'soc', m.percentage), 10)
         self.create_subscription(RadioPacket, 'radio/rx', self.on_rx, RADIO_QOS)
+        self.create_subscription(String, 'autonomy/command', self.on_command, 10)
         self.pub_mode = self.create_publisher(OffboardControlMode, 'fmu/in/offboard_control_mode', q)
         self.pub_sp = self.create_publisher(TrajectorySetpoint, 'fmu/in/trajectory_setpoint', q)
         self.pub_cmd = self.create_publisher(VehicleCommand, 'fmu/in/vehicle_command', q)
@@ -105,6 +95,56 @@ class Agent(Node):
         self.create_timer(0.5, self.heartbeat)
         self.start_at = float(self.declare_parameter('start_s', 5.0).value)
         self.log(f'agent up: {self.kind} mission "{self.m.get("name", "")}", {self.n} drones')
+
+    def load_mission(self, m):
+        self.m = m
+        cam = m.get('camera', {})
+        ref = m['reference']
+        self.enu = Enu(ref['lat'], ref['lon'], ref['alt'])
+        self.kind = m.get('type', 'survey')
+        self.speed = float(m.get('speed_ms', 5.0))
+        self.alt = float(m['altitude_m'])
+        self.sep = float(m.get('separation_m', 8.0))
+        self.avoid = float(m.get('avoid_m', 2.5 * self.sep))
+        self.lost_s = float(m.get('lost_s', 6.0))
+        self.rtl_soc = float(m.get('rtl_soc', 0.25))
+        self.transit_alt = self.alt + float(m.get('transit_step_m', 3.0)) * (self.me - 1)
+        self.lanes = {}
+        if self.kind == 'survey':
+            a = m['area']
+            self.survey = Survey(tuple(a['center']), tuple(a['size']), a.get('heading_deg', 0.0), self.alt,
+                                 cam.get('hfov_rad', 1.5708), cam.get('width_px', 640), cam.get('height_px', 360),
+                                 a.get('overlap', 0.75), a.get('sidelap', 0.6), a.get('run_in_m', 10.0))
+            self.lanes = {l.id: l for l in self.survey.lanes}
+
+    def on_command(self, msg):
+        """uplink from the ground station (dashboard mission panel)"""
+        try:
+            c = json.loads(msg.data)
+        except ValueError:
+            return
+        cmd = c.get('cmd')
+        if cmd == 'start' and self.st == 'standby':
+            team = [int(k) for k in c.get('drones', [])]
+            if self.me not in team:
+                return self.log('mission started without me', drones=team)
+            self.team, self.n = sorted(team), len(team)
+            self.load_mission(c['mission'])
+            self.peers = {k: v for k, v in self.peers.items() if k in self.team}
+            self.log(f'mission received: {self.kind}', drones=self.team)
+            self.set_state('boot')
+        elif cmd == 'pause' and self.st in ('transit', 'survey', 'formation', 'return'):
+            self.paused_from = self.st
+            self.hold = (self.now(), self.lp.x, self.lp.y, self.lp.z)
+            self.set_state('paused')
+        elif cmd == 'resume' and self.st == 'paused':
+            self.set_state(self.paused_from or 'return', why='resumed')
+        elif cmd == 'abort' and self.st not in ('standby', 'landing', 'landed', 'failed'):
+            self.aborted = True
+            self.queue = []
+            if self.st in ('boot', 'arming'):
+                return self.set_state('standby', why='aborted before take-off')
+            self.set_state('return', why='aborted')
 
     # ------------------------------------------------------------------ helpers
     def now(self):
@@ -134,7 +174,8 @@ class Agent(Node):
             if k > self.me and hb.get('home') and hb.get('st') in ('arming', 'climb') and 'p' in hb \
                     and math.dist(hb['home'], self.home[:2]) < self.sep + 0.5 and t - hb['rx'] < 3:
                 ceiling = min(ceiling, hb['p'][2] - self.sep)
-        if len([k for k in self.peers if k > self.me]) < self.n - self.me and t - self.t_state < 30:
+        if len([k for k in self.peers if k > self.me]) < len([k for k in self.team if k > self.me]) \
+                and t - self.t_state < 30:
             ceiling = -1e9                   # not heard every higher id yet: wait (max 30 s)
         return ceiling
 
@@ -176,7 +217,7 @@ class Agent(Node):
             hb = json.loads(bytes(m.payload).decode())
         except (ValueError, UnicodeDecodeError):
             return                                   # not a heartbeat (e.g. another node's packet)
-        if not isinstance(hb, dict) or hb.get('k') in (None, self.me):
+        if not isinstance(hb, dict) or hb.get('k') in (None, self.me) or hb['k'] not in self.team:
             return
         hb['rx'] = self.now()
         self.peers[hb['k']] = hb
@@ -242,7 +283,6 @@ class Agent(Node):
                 continue
             self.handled_lost.add(k)
             orphans = []
-            cur = h.get('cur')
             live = self.alive()
             for lid in h.get('q', []):
                 if lid in self.done or (self.alloc.get(lid, k) != k and self.alloc[lid] in live):
@@ -324,7 +364,7 @@ class Agent(Node):
         nav, armed = self.status.nav_state, self.status.arming_state == 2
         p = self.pos()
         # own health: PX4 took over, flipped, battery
-        if st in ('transit', 'survey', 'formation', 'return', 'rtl'):
+        if st in ('transit', 'survey', 'formation', 'return', 'rtl', 'paused'):
             if self.att is not None:
                 r, pt, _ = quat_ned_frd_to_euler(self.att.q)
                 if math.degrees(math.acos(max(-1, min(1, math.cos(r) * math.cos(pt))))) > 60:
@@ -335,6 +375,10 @@ class Agent(Node):
                 self.log('battery low: returning', soc=round(self.soc, 3))
                 self.set_state('rtl', why='battery')
                 return
+        if st == 'standby':
+            return                                    # on the ground, waiting for a mission
+        if st == 'paused':
+            return self.send_sp(pos=self.hold[1:4])
         if st == 'boot':
             self.home = (round(p[0], 1), round(p[1], 1), p[2])
             self.set_state('arming')
@@ -388,14 +432,14 @@ class Agent(Node):
         elif st == 'formation':
             self.formation_step(p)
         elif st in ('return', 'rtl'):
-            if st == 'return':
+            if st == 'return' and not self.aborted:
                 self.check_lost()
                 if self.queue:
                     return self.set_state('transit', why='new lanes')
             if abs(p[2] - self.transit_alt) > 1.0 and math.dist(p[:2], self.home[:2]) > 3.0:
                 # change height in place first (slots and lanes are far apart), then fly home on the
                 # own layer: everyone turning home together would otherwise climb through each other
-                if self.hold is None or self.hold[0] != self.t_state:
+                if self.hold is None or self.hold[0] != self.t_state or len(self.hold) != 3:
                     self.hold = (self.t_state, self.lp.x, self.lp.y)
                 return self.send_sp(pos=(self.hold[1], self.hold[2], -self.transit_alt))
             d = self.fly_to(self.home[:2], self.transit_alt)
@@ -422,7 +466,7 @@ class Agent(Node):
         lead = self.leader()
         wps = f['waypoints']
         if lead == self.me:
-            if self.wp_i >= len(wps):
+            if self.wp_i >= len(wps) or self.aborted:
                 return self.set_state('return')
             d = self.fly_to(tuple(wps[self.wp_i]), self.alt, speed=f.get('speed_ms', 3.0))
             if d < 2.0:

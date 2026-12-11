@@ -1,60 +1,63 @@
 'use client';
-import type { Drone } from '@/lib/telemetry';
-import { droneColor, droneInk, heightColor, HEIGHT_MAX_M, staleOpacity } from '@/lib/design';
-
-export type Status = { level: 'ok' | 'caution' | 'critical'; word: string };
-
-const ICON: Record<Status['level'], string> = { ok: '✓', caution: '▲', critical: '■' };
-
-export function droneStatus(d: Drone, ageS: number | null): Status {
-  if (ageS == null || ageS > 5) return { level: 'critical', word: 'No data' };
-  // Phase 4: say why, from what PX4 itself reports (not from what was injected)
-  const gpsLost = d.gnss_lost || (d.gps_age_s != null && d.gps_age_s > 2);
-  if (d.motor_failure) return { level: 'critical', word: 'Motor failure' };
-  if (gpsLost) return { level: 'critical', word: d.failsafe ? 'GPS lost · failsafe' : 'GPS lost' };
-  if (d.failsafe) return { level: 'critical', word: 'Failsafe' };
-  if (d.battery_pct != null && d.battery_pct < 15) return { level: 'critical', word: 'Battery low' };
-  if (ageS > 1.5) return { level: 'caution', word: `Stale ${ageS.toFixed(0)} s` };
-  if (d.battery_pct != null && d.battery_pct < 30) return { level: 'caution', word: 'Battery' };
-  if (d.gps_fix != null && d.gps_fix < 3) return { level: 'caution', word: 'Weak GPS' };
-  return { level: 'ok', word: 'OK' };
-}
+// One drone: status word (from PX4's own flags), altitude / speed / battery, then mode, what the
+// autonomy is doing, GPS quality, attitude, PX4 health and the failures injected right now.
+import type { Alert, Drone, EnvState, PreviewDrone } from '@/lib/telemetry';
+import { droneColor, droneInk, heightColor, staleOpacity } from '@/lib/design';
+import { activeFailures, activity, droneStatus, health, ICON } from '@/lib/status';
 
 function num(v: number | null | undefined, digits: number) {
-  return v == null || !Number.isFinite(v) ? '–' : v.toFixed(digits);
-}
-function coord(v: number | undefined, pos: string, neg: string) {
-  return v == null ? '–' : `${Math.abs(v).toFixed(6)}° ${v >= 0 ? pos : neg}`;
+  if (v == null || !Number.isFinite(v)) return '–';
+  const s = v.toFixed(digits);
+  return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s;               // no "-0" 
 }
 
-export default function TelemetryCard({ d, ageS }: { d: Drone; ageS: number | null }) {
-  const st = droneStatus(d, ageS);
-  const altFrac = Math.min(1, Math.max(0, (d.alt_m ?? 0) / HEIGHT_MAX_M));
+function gpsQuality(d: Drone) {
+  if (d.gps_age_s != null && d.gps_age_s > 2) return `no data for ${num(d.gps_age_s, 0)} s`;
+  const fix = d.gps_fix != null && d.gps_fix >= 3 ? '3D fix' : d.gps_fix ? `${d.gps_fix}D fix` : 'no fix';
+  return `${fix} · ${d.gps_sats ?? '–'} sats · ±${num(d.gps_eph_m, 1)} m`;
+}
+
+// `alert`: the newest alert about this drone. A critical one shows on the card in the same render
+// as the banner and the timeline marker (they all come from the same alert list).
+export default function TelemetryCard({ d, ageS, agent, env, heightMaxM, selected, onSelect, alert }: {
+  d: Drone; ageS: number | null; agent?: PreviewDrone; env: EnvState | null; heightMaxM: number;
+  selected: boolean; onSelect: () => void; alert?: Alert;
+}) {
+  const st0 = droneStatus(d, ageS);
+  const st: typeof st0 = alert?.severity === 'critical' && st0.level !== 'critical'
+    ? { ...st0, level: 'critical', word: alert.text.replace(/^Drone \d+: /, '') } : st0;
+  const altFrac = Math.min(1, Math.max(0, (d.alt_m ?? 0) / heightMaxM));
+  const hl = health(d);
+  const fails = activeFailures(env, d.id);
   return (
-    <article className="card" style={{ opacity: staleOpacity(ageS) }} aria-label={`Drone ${d.id}`}>
+    <article className={`card${selected ? ' selected' : ''}`} style={{ opacity: staleOpacity(ageS) }} aria-label={`Drone ${d.id}`}
+      data-status={st.level} data-essential>
       <header className="card-head">
-        <span className="chip" style={{ background: droneColor(d.id), color: droneInk(d.id) }}>{d.id}</span>
+        <button className="chip" style={{ background: droneColor(d.id), color: droneInk(d.id) }} onClick={onSelect}
+          aria-label={`Select drone ${d.id} (key ${d.id})`} aria-pressed={selected} tabIndex={-1}>{d.id}</button>
         <span className="card-title">Drone {d.id}</span>
-        <span className="role">{d.role === 'mapper' ? 'Mapper' : 'Scout'}</span>
-        <span className={`status status-${st.level}`}>
+        <span className="role">{activity(d, agent)}</span>
+        <span className={`status status-${st.level}`} role="status">
           <span aria-hidden="true">{ICON[st.level]}</span> {st.word}
         </span>
       </header>
       <div className="card-body">
         <div className="alt-gauge" aria-hidden="true">
-          <span style={{ height: `${altFrac * 100}%`, background: heightColor(d.alt_m) }} />
+          <span style={{ height: `${altFrac * 100}%`, background: heightColor(d.alt_m, heightMaxM) }} />
         </div>
         <div className="figures">
-          <div className="fig"><span className="label">Altitude</span><span className="value">{num(d.alt_m, 1)}<small> m</small></span></div>
+          <div className="fig"><span className="label">Altitude</span><span className="value">{num(d.alt_m, 0)}<small> m</small></span></div>
           <div className="fig"><span className="label">Speed</span><span className="value">{num(d.speed_ms, 1)}<small> m/s</small></span></div>
-          <div className="fig"><span className="label">Battery{d.battery_src === 'model' ? ' (model)' : ''}</span><span className="value">{num(d.battery_pct, 0)}<small> %</small></span></div>
+          <div className="fig"><span className="label">Battery{d.battery_src === 'model' ? <span className="detail"> (model)</span> : ''}</span><span className="value">{num(d.battery_pct, 0)}<small> %</small></span></div>
         </div>
         <dl className="rows">
           <dt>Mode</dt><dd>{d.mode ?? '–'} · {d.armed ? 'armed' : 'disarmed'}</dd>
-          <dt>GPS</dt><dd>{coord(d.lat, 'N', 'S')}, {coord(d.lon, 'E', 'W')}</dd>
-          <dt>Fix</dt><dd>{d.gps_age_s != null && d.gps_age_s > 2 ? `no data ${num(d.gps_age_s, 0)} s` : d.gps_fix != null && d.gps_fix >= 3 ? '3D' : d.gps_fix ? `${d.gps_fix}D` : 'none'} · {d.gps_sats ?? '–'} sats · {num(d.voltage_v, 1)} V{d.current_a != null ? ` · ${num(d.current_a, 0)} A` : ''}</dd>
-          <dt>Roll / pitch</dt><dd>{num(d.roll_deg, 1)}° / {num(d.pitch_deg, 1)}° · yaw {num(d.yaw_deg, 0)}°</dd>
-          <dt>Data age</dt><dd>{num(ageS, 1)} s</dd>
+          <dt>GPS</dt><dd>{gpsQuality(d)}</dd>
+          <dt>Attitude</dt><dd>roll {num(d.roll_deg, 0)}° · pitch {num(d.pitch_deg, 0)}° · yaw {num(d.yaw_deg, 0)}°</dd>
+          <dt>Health</dt>
+          <dd className={hl.length ? 'status-critical' : fails.length ? 'status-caution' : ''}>
+            {hl.length || fails.length ? [...hl.map((h) => `PX4: ${h}`), ...fails.map((f) => `injected: ${f}`)].join(' · ') : 'no faults, no failures injected'}
+          </dd>
         </dl>
       </div>
     </article>

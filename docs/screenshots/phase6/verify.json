@@ -1,0 +1,1503 @@
+{
+ "when": "2026-12-11T04:55:34.574Z",
+ "passed": 346,
+ "failed": 0,
+ "results": [
+  {
+   "name": "1920x1080 dark normal: replay data on screen before the layout checks",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "1920x1080 dark normal: no page errors",
+   "ok": true
+  },
+  {
+   "name": "1920x1080 dark presenter: replay data on screen before the layout checks",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "1920x1080 dark presenter: no page errors",
+   "ok": true
+  },
+  {
+   "name": "1920x1080 light normal: replay data on screen before the layout checks",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "1920x1080 light normal: no page errors",
+   "ok": true
+  },
+  {
+   "name": "1920x1080 light presenter: replay data on screen before the layout checks",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "map 1920x1080 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "3d 1920x1080 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "mission 1920x1080 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "scenario 1920x1080 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "checklist 1920x1080 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "debrief 1920x1080 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "help 1920x1080 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "1920x1080 light presenter: no page errors",
+   "ok": true
+  },
+  {
+   "name": "1280x720 dark normal: replay data on screen before the layout checks",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "1280x720 dark normal: no page errors",
+   "ok": true
+  },
+  {
+   "name": "1280x720 dark presenter: replay data on screen before the layout checks",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 dark presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "1280x720 dark presenter: no page errors",
+   "ok": true
+  },
+  {
+   "name": "1280x720 light normal: replay data on screen before the layout checks",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light normal: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light normal: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light normal: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light normal: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "1280x720 light normal: no page errors",
+   "ok": true
+  },
+  {
+   "name": "1280x720 light presenter: replay data on screen before the layout checks",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "map 1280x720 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "3d 1280x720 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "mission 1280x720 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "scenario 1280x720 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "checklist 1280x720 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "debrief 1280x720 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light presenter: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light presenter: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light presenter: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light presenter: presenter text ≥ 20 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light presenter: presenter key figures ≥ 48 px @1080p",
+   "ok": true
+  },
+  {
+   "name": "help 1280x720 light presenter: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "1280x720 light presenter: no page errors",
+   "ok": true
+  },
+  {
+   "name": "map: 6 fixed-size numbered markers, trails, planned paths",
+   "ok": true,
+   "markers": 6,
+   "trails": 6,
+   "paths": 1,
+   "partitions": 6,
+   "cells": 5405,
+   "footprints": 157,
+   "xy": [
+    [
+     289.95,
+     515.67
+    ],
+    [
+     290.23,
+     507.27
+    ],
+    [
+     429.6,
+     317.02
+    ],
+    [
+     305.69,
+     530.82
+    ],
+    [
+     297.5,
+     507.13
+    ],
+    [
+     596.3,
+     116.41
+    ]
+   ]
+  },
+  {
+   "name": "map: survey partitions outlined per drone",
+   "ok": true,
+   "partitions": 6
+  },
+  {
+   "name": "map: photo footprints + growing map cells",
+   "ok": true,
+   "footprints": 157,
+   "cells": 5405
+  },
+  {
+   "name": "map: wind indicator",
+   "ok": true,
+   "text": "Wind calm"
+  },
+  {
+   "name": "map: fallback basemap labelled as such",
+   "ok": true
+  },
+  {
+   "name": "map: positions interpolated between telemetry updates",
+   "ok": true,
+   "frames": 26,
+   "moved_between_updates": 23
+  },
+  {
+   "name": "cards: battery, alt, speed, GPS, mode, attitude, health",
+   "ok": true
+  },
+  {
+   "name": "cards: active failures shown (drone 3 motor)",
+   "ok": true,
+   "card3": "3Drone 3failed · down■ FailsafeAltitude1 mSpeed0.0 m/sBattery (model)74 %ModeReturn · armedGPS3D fix · 10 sats · ±0.9 mAttituderoll -178° · pitch 7° · yaw 30°HealthPX4: failsafe · injected: motor 2 of"
+  },
+  {
+   "name": "camera: JPEG frame, aspect kept (object-fit contain), ≤ 2x upscale",
+   "ok": true,
+   "nw": 320,
+   "nh": 180,
+   "box": [
+    374,
+    220
+   ],
+   "fit": "contain",
+   "scale": 1.17,
+   "aspect_ok": true
+  },
+  {
+   "name": "camera: drone number + sim time overlay",
+   "ok": true
+  },
+  {
+   "name": "key 4: selects drone 4 (camera + card ring)",
+   "ok": true
+  },
+  {
+   "name": "key F: follow camera on",
+   "ok": true
+  },
+  {
+   "name": "key T: theme toggles",
+   "ok": true,
+   "th0": "dark",
+   "th1": "light"
+  },
+  {
+   "name": "3D: swarm + growing map, antialias on",
+   "ok": true,
+   "points": 5405,
+   "drones": 6,
+   "aa": true
+  },
+  {
+   "name": "key +: 3D point size follows the scale",
+   "ok": true,
+   "s0": 4.88,
+   "s1": 5.368
+  },
+  {
+   "name": "event log: entries with severity",
+   "ok": true,
+   "entries": 7
+  },
+  {
+   "name": "timeline: warning/critical markers",
+   "ok": true,
+   "marks": 8
+  },
+  {
+   "name": "timeline: scrubbing seeks the replay",
+   "ok": true,
+   "from": 318.47,
+   "to": 120
+  },
+  {
+   "name": "Space: pauses once even with a button focused, page does not scroll",
+   "ok": true,
+   "p0": true,
+   "p1": false
+  },
+  {
+   "name": "typing in a field: shortcuts ignored",
+   "ok": true,
+   "view": "2D map (M)",
+   "presenter": null,
+   "sel": "Drone 4"
+  },
+  {
+   "name": "mission panel: start disabled with reason in replay",
+   "ok": true
+  },
+  {
+   "name": "scenario panel: opens, says why injection is off in replay",
+   "ok": true
+  },
+  {
+   "name": "checklist: later lines read \"Not checked yet\" before they run",
+   "ok": true,
+   "last": "○Simulation running (not paused)Not checked yet"
+  },
+  {
+   "name": "checklist: every line has a result after it ran",
+   "ok": true,
+   "n": 11
+  },
+  {
+   "name": "debrief: ≤ 6 headline figures",
+   "ok": true
+  },
+  {
+   "name": "? opens the keyboard help",
+   "ok": true
+  },
+  {
+   "name": "replay mode labelled in the same UI",
+   "ok": true
+  },
+  {
+   "name": "features: no page errors",
+   "ok": true
+  },
+  {
+   "name": "presenter: cursor hides after 3 s",
+   "ok": true,
+   "c0": "auto",
+   "hidden": true,
+   "presenterOn": ""
+  },
+  {
+   "name": "presenter: critical banner appears",
+   "ok": true,
+   "event": "drone 3: survey -> failed"
+  },
+  {
+   "name": "presenter: banner full width",
+   "ok": true,
+   "width": 1766.40625
+  },
+  {
+   "name": "presenter: banner stays ≥ 8 s",
+   "ok": true
+  },
+  {
+   "name": "presenter: Enter acknowledges the banner",
+   "ok": true
+  },
+  {
+   "name": "presenter: card + banner change at the same moment",
+   "ok": true,
+   "banner": 12061.099999999627,
+   "card": 12061.099999999627
+  },
+  {
+   "name": "camera: \"no signal\" when a drone has no camera topic",
+   "ok": true,
+   "text": "No signal: drone 2 has no camera feed"
+  },
+  {
+   "name": "camera: \"stalled\" (distinct) when frames stop while the sim runs",
+   "ok": true,
+   "text": "▲ Stalled: last frame 3 s ago"
+  },
+  {
+   "name": "camera: \"paused\" while the replay is paused",
+   "ok": true
+  },
+  {
+   "name": "offline: every panel shows a state",
+   "ok": true,
+   "panels": [
+    [
+     "meta",
+     "No drones yet"
+    ],
+    [
+     "key-figure sim-time",
+     "–:–– sim time"
+    ],
+    [
+     "status status-critical",
+     "■ Offline, retrying"
+    ],
+    [
+     "map-wind",
+     "Wind: no environment data"
+    ],
+    [
+     "camera",
+     "Camera■ Offline: no connection to the simulator"
+    ],
+    [
+     "eventlog",
+     "Events No events yet."
+    ],
+    [
+     "timeline",
+     "Timeline: waiting for telemetry"
+    ]
+   ]
+  },
+  {
+   "name": "offline: link shown as offline",
+   "ok": true
+  },
+  {
+   "name": "stale: cards marked stale when telemetry stops",
+   "ok": true,
+   "status": "critical"
+  },
+  {
+   "name": "/calibrate 1920x1080: safe frame, 20 px sample, no scroll",
+   "ok": true,
+   "safe": true,
+   "t20": 20.0016,
+   "sc": true
+  },
+  {
+   "name": "/calibrate 1920x1080: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "/calibrate 1920x1080: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "/calibrate 1920x1080: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "/calibrate 1920x1080: axe contrast (WCAG AA)",
+   "ok": true
+  },
+  {
+   "name": "/calibrate 1280x720: safe frame, 20 px sample, no scroll",
+   "ok": true,
+   "safe": true,
+   "t20": 13.3344,
+   "sc": true
+  },
+  {
+   "name": "/calibrate 1280x720: no scrollbars / overflow",
+   "ok": true
+  },
+  {
+   "name": "/calibrate 1280x720: essentials inside the 4 % safe area",
+   "ok": true
+  },
+  {
+   "name": "/calibrate 1280x720: nothing flashes (no repeating animation)",
+   "ok": true
+  },
+  {
+   "name": "/calibrate 1280x720: axe contrast (WCAG AA)",
+   "ok": true
+  }
+ ]
+}
