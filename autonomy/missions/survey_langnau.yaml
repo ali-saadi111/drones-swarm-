@@ -22,3 +22,6 @@ mapping:
   resolution_m: 0.5     # on-board voxel thinning = OctoMap resolution (measured: docs/STATE.md)
   min_range_m: 1.5      # drop returns from the drone's own frame
   max_range_m: 90
+  require_valid_position: true   # drop scans/photos unless PX4 vouches for its position (D-043)
+  max_eph_m: 3.0        # PX4 vehicle_local_position.eph limit for mapping
+  max_epv_m: 5.0        # ... and epv

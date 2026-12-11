@@ -41,6 +41,8 @@ PX4_QOS = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT, durability=Durab
 RADIO_QOS = QoSProfile(reliability=ReliabilityPolicy.RELIABLE, history=HistoryPolicy.KEEP_LAST, depth=500)
 NAN = float('nan')
 NAV_OFFBOARD = 14
+FAILED_NEAR_M = 150.0     # a failed neighbour this close to its landing spot may be on PX4's return
+FAILED_WAIT_S = 120.0     # longest wait for it (a drone PX4 holds in place would otherwise block landing)
 OUT = ('failed', 'rtl', 'landing', 'landed')     # states that take no more work ('return' = finished, can)
 
 
@@ -65,6 +67,7 @@ class Agent(Node):
         self.off = None         # mission ENU of this drone's PX4 local origin
         self.home = None        # mission ENU at take-off
         self.hold = None        # (state start, x, y): where a returning drone changes height
+        self.waiting_for, self.wait_since = [], None    # landing turn: neighbours this drone waits on
         self.in_slot = False    # formation: reached the own slot (then flies at the formation height)
         self.peers = {}         # id -> last heartbeat (+ 'rx' sim time)
         self.queue = []         # [Lane] still to fly (first = current)
@@ -451,7 +454,18 @@ class Agent(Node):
                     and t - hb['rx'] < 3 and 'p' in hb and hb['p'][2] > self.home[2] + 1.5
                     and (hb.get('st') == 'landing'
                          or (hb.get('st') in ('return', 'rtl') and hb['p'][2] < p[2] - 0.5
-                             and math.dist(hb['p'][:2], hb['home']) < 3.0))]
+                             and math.dist(hb['p'][:2], hb['home']) < 3.0)
+                         # a neighbour that PX4 flies itself (failsafe return) does not take turns and
+                         # cannot be told to: let it come home and land first, at most FAILED_WAIT_S
+                         or (hb.get('st') == 'failed' and math.dist(hb['p'][:2], hb['home']) < FAILED_NEAR_M))]
+            if d < 1.5 and busy:
+                if self.wait_since is None:
+                    self.wait_since = t
+                if all(self.peers[k].get('st') == 'failed' for k in busy) and t - self.wait_since > FAILED_WAIT_S:
+                    busy = []                         # do not wait forever on a drone PX4 holds in place
+            if busy and busy != self.waiting_for:
+                self.log('waiting to land', peers=busy)
+            self.waiting_for = busy
             if d < 1.5 and not busy:
                 self.cmd(VehicleCommand.VEHICLE_CMD_NAV_LAND)
                 self.set_state('landing')

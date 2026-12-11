@@ -7,7 +7,7 @@
 #                  [--test hover] [--hover-s S] [--hold SECONDS] [--feed] [--dashboard]
 #                  [--with CMD] [--then CMD] [--world W] [--spawn launch|survey]
 #                  [--env] [--scenario FILE] [--log] [--mount default|survey] [--seed S]
-#                  [--variation FILE] [--record]
+#                  [--variation FILE] [--record] [--pad-spacing M]
 #
 #   --test hover   all drones take off together, hover 30 s, land; exits 0 only if all pass
 #   --hold S       keep the sim up for S seconds (0 = until Ctrl-C), e.g. for the dashboard
@@ -40,6 +40,7 @@ while (($#)); do
     --mappers) CFG_ARGS+=(--mappers "$2"); shift ;;
     --world) CFG_ARGS+=(--world "$2"); shift ;;
     --spawn) CFG_ARGS+=(--spawn "$2"); shift ;;
+    --pad-spacing) CFG_ARGS+=(--pad-spacing "$2"); shift ;;
     --headless) export HEADLESS=1 ;;
     --test) TEST="$2"; shift ;;
     --hold) HOLD="$2"; shift ;;

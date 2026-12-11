@@ -61,3 +61,6 @@ inputs without flying.
 `demo_wind_gps.yaml`, `p5_failure.yaml`, `wind_on.yaml`, `wind_off.yaml`: only timed
 `/swarm/inject` calls (`"60s -> drone_3: gps_loss"`) for a hover test or a mission started by
 other means (`tools/phase5_mission.sh MISSION SCENARIO`). They have no `mission:` key.
+
+`pad_spacing_m` (optional): distance between launch pads in metres; default the mission's
+`separation_m` (8 m; D-045). Runs before 2026-12-11 used the world's 4 m grid.

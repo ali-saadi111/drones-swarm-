@@ -44,7 +44,8 @@ PYTHONNOUSERSITE=1 python3 tools/scenario_gen.py "$SCEN" "$IN" "${SEED[@]}" --in
 L() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$IN/launch.json" "$1"; }
 TIMEOUT="${TO:-$(L timeout_s)}"
 echo "launch: $(L scenario) seed $(L seed) index $INDEX -> $IN"
-tools/swarm.sh --drones "$(L drones)" --world "$(L world)" --spawn "$(L spawn)" --mount "$(L mount)" \
+PAD=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('pad_spacing_m',''))" "$IN/launch.json")
+tools/swarm.sh --drones "$(L drones)" --world "$(L world)" --spawn "$(L spawn)" --mount "$(L mount)" ${PAD:+--pad-spacing "$PAD"} \
   --env --log --seed "$(L gazebo_seed)" --variation "$IN/variation.json" "${HEAD[@]}" "${DASH[@]}" "${REC[@]}" \
   --then "mkdir -p \"\$RUN_DIR/inputs\" && cp '$IN'/* \"\$RUN_DIR/inputs/\" && git -C '$REPO' rev-parse HEAD >\"\$RUN_DIR/inputs/git_rev\" && (git -C '$REPO' diff --quiet || echo dirty >>\"\$RUN_DIR/inputs/git_rev\") && tools/phase5_mission.sh \"\$RUN_DIR/inputs/mission.yaml\" \"\$RUN_DIR/inputs/scenario.yaml\" $TIMEOUT" \
   2>&1 | tee "$IN/../swarm.out"

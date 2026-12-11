@@ -496,3 +496,42 @@ after take-off began, mid-lane for drone 3. Card "Mode" lines show tilt instead 
 airborne (beat 5: the drones lean into the wind). `--draw` uses the standby mission and the same
 events (they wait for every drone to be airborne), `--replay` the recorded run from
 `bags/demo/signature` (Git LFS, downsampled by `tools/bag_downsample.py`).
+
+## D-043 Mapping only on a position PX4 vouches for (2026-12-11)
+**Decision.** The mapper (`autonomy/.../mapper.py`) keeps a LiDAR scan or a photo only while
+`vehicle_local_position` is fresh (< 0.5 s), `xy_valid` and `z_valid`, not `dead_reckoning`, and
+`eph` ≤ `mapping.max_eph_m` (3 m), `epv` ≤ `mapping.max_epv_m` (5 m). On by default
+(`mapping.require_valid_position: true` in the mission); dropped scans are counted (`gated=` in
+the MAPPER log line).
+**Why.** Until now only the agent's flight state stopped mapping. In the Phase 7 gps_radio runs
+that happened to be enough (drone 4 gave up its lane 2 s before its estimate went invalid and
+drifted 290 m), but other autonomy plugged in under the same interface would have mapped a
+drifting drone. PX4's own validity flags are the right authority. It does not fix the map
+quality loss from ordinary GNSS noise (Phase 7 findings in STATE.md): that needs RTK or
+scan alignment.
+**Measured.** gps_radio ×3 before/after: see STATE.md Phase 7.
+
+## D-044 Wait for a failed neighbour before landing (2026-12-11)
+**Decision.** A returning drone over its landing spot waits while a neighbour whose spot is
+closer than the separation is in the state `failed` (PX4 flies it: failsafe return or land),
+airborne and within 150 m of its own spot, at most 120 s (then it lands anyway: PX4 may be
+holding that drone in place). Each wait is logged (`waiting to land`).
+**Why.** Re-running gps_radio (2026-12-11), drone 4 regained GPS after its loss and PX4 flew it
+home on its own; its spot is 4 m from drone 1's, and drone 1 was landing at that moment. The
+two descended 0.6–1.0 m apart for ~15 s (closest 0.64 m, a collision by the metric). The
+turn-taking rule for landing skipped failed drones, since they cannot be asked to wait.
+**Real flights.** A 4 m launch grid is too tight for GNSS without RTK (two estimates 1–2 m off
+can meet); see SIM_TO_REAL.md §4.
+
+## D-045 Launch pads at least the separation apart (2026-12-11)
+**Decision.** A scenario sets `pad_spacing_m`; the default is the mission's `separation_m`
+(8 m). `tools/launch.sh` passes it to `tools/swarm.sh --pad-spacing`, and `tools/swarm_config.py`
+re-spaces the world's launch grid around the same centre, 0.3 m above the terrain mesh (same
+rule as `tools/build_world.py`). `tools/swarm.sh` on its own keeps the world's grid (Langnau:
+4 m), so earlier tools and demos behave as before.
+**Why.** At 4 m, two drones with 1–2 m GNSS error can aim at the same spot (D-044 incident);
+the mission keeps 8 m between drones in the air, so the pads should not be tighter.
+**Checked on Langnau.** 8 m grid (6 drones: 16 × 16 m) stays inside the builder's 30 m launch
+keep-out: ground −1.9 to −2.6 m, height range under each drone's 3 m footprint ≤ 0.14 m, no
+building, tree or pole within 6 m of any pad (world meshes). 10 m would also fit.
+**Comparison.** Phase 7 runs (4 m) stay in `logs/batch/phase7/` and `docs/phase7_batch.md`.

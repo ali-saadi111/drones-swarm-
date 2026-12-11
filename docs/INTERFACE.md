@@ -225,3 +225,11 @@ run in `logs/swarm/<time>-n<N>-<mode>/`:
 | `bag/` | `ros2 bag record` (`--record`, D-041) | every topic except raw images / clouds / map echoes |
 | `load.jsonl`, `isolation.log` | `phase5_load.py`, `isolation_check` | real-time factor and CPU; the namespace isolation result |
 | `metrics.json` | `tools/metrics.py` | the metrics and pass checks (formulas in its docstring and `tools/map_quality.py`) |
+
+
+## Mapping gate (D-043)
+The mapper keeps scans and photos only while PX4 vouches for its position. Mission keys under
+`mapping:`: `require_valid_position` (default true), `max_eph_m` (3.0), `max_epv_m` (5.0). Used
+fields of `/drone_k/fmu/out/vehicle_local_position_v1` (v1.18 `VehicleLocalPosition.msg`):
+`xy_valid`, `z_valid`, `dead_reckoning`, `eph`, `epv`; a message older than 0.5 s counts as
+invalid. Own autonomy that publishes to `/drone_k/map/scan` should apply the same rule.

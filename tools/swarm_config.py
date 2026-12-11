@@ -10,7 +10,7 @@ Every drone is PX4's stock x500 included unchanged (physics untouched) plus the 
 and the sensor mode give it.
 
   tools/swarm_config.py [--drones N] [--mode lite|full] [--mappers all|N] [--world W]
-                        [--spawn launch|survey] [--variation FILE.json]
+                        [--spawn launch|survey] [--variation FILE.json] [--pad-spacing M]
 
 World: a name with worlds/<name>.yaml is our own world (built by tools/build_world.py, detail
 level = sensor mode); anything else is a PX4 world under Tools/simulation/gz/worlds (flat grid).
@@ -110,6 +110,30 @@ def payload_sdf(kg):
     <joint name="payload_joint" type="fixed"><parent>base_link</parent><child>payload_link</child></joint>"""
 
 
+def launch_grid(world_info, spacing, cols, n):
+    """the world's launch grid re-spaced around the same centre, 0.3 m above the terrain mesh
+    (same rule as tools/build_world.py); D-045"""
+    import numpy as np
+    w0 = float(yaml.safe_load(open(os.path.join(REPO, "worlds", world_info["name"] + ".yaml")))["launch_site"]["spacing_m"])
+    l0 = world_info['launch'][0]
+    cx, cy = l0[0] + w0, l0[1] + w0                    # build_world: x = cx + r*s - s, y = cy + c*s - s
+    tz = np.load(os.path.join(os.path.dirname(world_info['sdf']), 'terrain_z.npy'))
+    cell, m = world_info['terrain_grid']['cell_m'], world_info['terrain_grid']['n']
+    half = (m - 1) * cell / 2
+
+    def height(x, y):                                 # the mesh's two triangles per cell
+        fx = min(max((x + half) / cell, 0), m - 1 - 1e-9); fy = min(max((y + half) / cell, 0), m - 1 - 1e-9)
+        i, j = int(fx), int(fy); u, v = fx - i, fy - j
+        z00, z10, z01, z11 = tz[j, i], tz[j, i + 1], tz[j + 1, i], tz[j + 1, i + 1]
+        return float(z00 + u * (z10 - z00) + v * (z11 - z10) if u >= v else z00 + v * (z01 - z00) + u * (z11 - z01))
+    out = []
+    for k in range(n):
+        r, c = divmod(k, cols)
+        x, y = cx + r * spacing - spacing, cy + c * spacing - spacing
+        out.append([round(x, 3), round(y, 3), round(height(x, y) + 0.3, 3)])
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--drones', type=int)
@@ -119,6 +143,8 @@ def main():
     ap.add_argument('--spawn', choices=['launch', 'survey'], default='launch')
     ap.add_argument('--mount', help='payload mount set from config/sensors.yaml mounts (default: default)')
     ap.add_argument('--variation', help='per-drone payload mass and sensor noise scale (JSON)')
+    ap.add_argument('--pad-spacing', type=float, help="launch grid spacing in m on our worlds "
+                    "(default: the world's launch_site spacing_m; D-045)")
     a = ap.parse_args()
 
     swarm = yaml.safe_load(open(os.path.join(REPO, 'config', 'swarm.yaml')))
@@ -152,6 +178,9 @@ def main():
     cols = int(swarm['layout']['columns'])
 
     var = json.load(open(a.variation))['drones'] if a.variation else {}
+    pads = world_info.get('launch') if world_info else None
+    if pads and a.pad_spacing and a.spawn == 'launch':
+        pads = launch_grid(world_info, a.pad_spacing, cols, n)
     drones = []
     for k in range(1, n + 1):
         v = var.get(str(k), {})
@@ -160,7 +189,7 @@ def main():
         x, y, z = round(r * sp, 2), round(c * sp, 2), 0.0
         if world_info:
             x, y, z = (world_info['survey_points'][k - 1]['spawn'] if a.spawn == 'survey'
-                       else world_info['launch'][k - 1])
+                       else pads[k - 1])
         name = f'drone_{k}'
         d = os.path.join(GEN, 'models', name)
         os.makedirs(d, exist_ok=True)

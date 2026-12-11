@@ -10,6 +10,10 @@
   height, attitude, camera mount and intrinsics, sim time. Ready for photogrammetry tools that read
   per-image position/orientation from a sidecar or CSV (images_drone_k.csv is written too).
   /drone_k/map/photo (std_msgs/String JSON) announces each photo with its ground footprint.
+- Position gate (D-043): scans and photos are kept only while PX4 vouches for its own position:
+  vehicle_local_position fresh (< 0.5 s), xy_valid and z_valid, not dead_reckoning, eph and epv
+  within the mission's mapping.max_eph_m / max_epv_m. mapping.require_valid_position: false
+  turns it off. Dropped scans are counted in the MAPPER health line.
 """
 import csv
 import json
@@ -64,6 +68,11 @@ class Mapper(Node):
         self.res = float(mp.get('resolution_m', 0.5))
         self.min_r = float(mp.get('min_range_m', 1.5))
         self.max_r = float(mp.get('max_range_m', 60.0))
+        self.gate = bool(mp.get('require_valid_position', True))
+        self.max_eph = float(mp.get('max_eph_m', 3.0))
+        self.max_epv = float(mp.get('max_epv_m', 5.0))
+        self.n_gated = 0
+        self.lp_t = None
         cam = m.get('camera', {})
         self.hfov = float(cam.get('hfov_rad', 1.5708))
         # mounts as "x y z roll pitch yaw" (m, deg, relative to base_link FLU); tools/phase5_mission.sh
@@ -118,6 +127,7 @@ class Mapper(Node):
 
     def on_lp(self, m):
         self.lp = m
+        self.lp_t = self.now()
         if self.off is None and m.xy_global and m.ref_timestamp > 0:
             self.off = self.enu.from_geodetic(m.ref_lat, m.ref_lon, m.ref_alt)
 
@@ -136,7 +146,8 @@ class Mapper(Node):
     def health(self):
         # what this mapper has received in the last 20 s; a photo needs all three
         self.get_logger().info(f'MAPPER state={self.state} images={self.n_img} gpos={self.n_gp} '
-                               f'status={self.n_status} scans={self.n_scan} photos={self.n_photo}')
+                               f'status={self.n_status} scans={self.n_scan} photos={self.n_photo} '
+                               f'gated={self.n_gated}')
         self.n_img = self.n_gp = self.n_status = 0
 
     def pose(self):
@@ -174,9 +185,22 @@ class Mapper(Node):
             out.append(tf)
         self.pub_static.publish(TFMessage(transforms=out))
 
+    def position_ok(self):
+        """PX4's own word that the position is good enough to map with (D-043)"""
+        if not self.gate:
+            return True
+        lp = self.lp
+        if lp is None or self.lp_t is None or self.now() - self.lp_t > 0.5:
+            return False
+        return bool(lp.xy_valid and lp.z_valid and not lp.dead_reckoning
+                    and lp.eph <= self.max_eph and lp.epv <= self.max_epv)
+
     # ------------------------------------------------------------------ LiDAR
     def on_cloud(self, msg):
         if self.state not in ('survey', 'transit', 'return', 'formation'):
+            return
+        if not self.position_ok():
+            self.n_gated += 1
             return
         n = msg.width * msg.height
         if n == 0:
@@ -203,7 +227,7 @@ class Mapper(Node):
 
     # ------------------------------------------------------------------ photos
     def maybe_photo(self, p, q):
-        if self.state != 'survey' or self.img is None or self.gp is None:
+        if self.state != 'survey' or self.img is None or self.gp is None or not self.position_ok():
             return
         if self.last_photo is not None and math.dist(p[:2], self.last_photo[:2]) < self.spacing:
             return
