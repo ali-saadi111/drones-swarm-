@@ -11,6 +11,9 @@ export SWARMSIM_ROOT
 # Keep ROS 2 discovery on this machine (Jazzy replacement for ROS_LOCALHOST_ONLY).
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-42}"
+# Fast DDS on localhost only finds the first ~32 processes of a run by default; a full Phase 5 run
+# has more (D-035). This profile keeps discovery on 127.0.0.1 and widens the range.
+export FASTRTPS_DEFAULT_PROFILES_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/config/fastdds_localhost.xml"
 
 # WSLg GPU: ask Mesa's D3D12 driver for the NVIDIA adapter, not an integrated GPU.
 # Phase 1 checks the result with:  glxinfo -B | grep -E "renderer|version"

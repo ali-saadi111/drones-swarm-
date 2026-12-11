@@ -399,3 +399,27 @@ is flown again in full. The leader broadcasts the allocation with a generation n
 adopt the highest generation from the current leader, so they agree even after lost packets. If
 the leader itself fails, the next lowest id becomes leader and re-runs the hand-out for the drones
 it sees as lost.
+
+### D-034 Ground station, map resolution and take-off order (Phase 5)
+Each mapper sends its own voxel-thinned LiDAR scans and transforms down to one ground-station
+namespace `/gcs`, where a stock `octomap_server` merges them into a single map; the ground station
+also builds the coverage raster from the photo notices and publishes a thinned preview for the
+dashboard. The downlink is plain ROS 2, not the radio model (SIM_VS_REALITY #23): the radio is for
+drone-to-drone coordination, and putting a point-cloud stream through it would measure the link,
+not the autonomy. OctoMap resolution 0.5 m (`resolution_m` in the mission): measured on this PC
+with 6 survey drones, octomap_server used 0.7–0.85 of a core and peaked at 1.5–1.7 GB RAM while the sim kept a
+real-time factor of 0.9 (docs/phase5_results.md). A finer map was not tried in this phase.
+Take-off: the launch grid (4 m) is tighter than the 8 m separation, so drones launched within the
+separation of each other take off one after another, highest transit layer first, each staying
+`sep` below such a neighbour until it levels off; transit layers are `separation_m` apart;
+neighbouring landings happen one at a time. Without this the closest pair (3.97 m) was two drones
+climbing side by side off the grid; turning home together from formation gave 3.2 m until returning drones changed height in place first.
+
+### D-035 Fast DDS discovery range on one machine
+With `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, Fast DDS announces each participant only to a
+small range of participant ports on 127.0.0.1. A Phase 5 run has more than ~32 ROS processes; two
+that start late (drone_6's agent and mapper) then never discover each other, and the mapper took
+no photos (coverage 80 % in the failure run). Reproduced with idle participants: 36 + a talker and
+listener fail, 5 + the same work. `config/fastdds_localhost.xml` (loaded by `setup/env.sh`) keeps
+discovery on 127.0.0.1 only, keeps shared memory, and widens the range to 200; 40 + talker/listener
+then work. Anything started without `setup/env.sh` falls back to the narrow default.

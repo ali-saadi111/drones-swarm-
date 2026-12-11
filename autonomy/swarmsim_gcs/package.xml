@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>swarmsim_gcs</name>
+  <version>0.1.0</version>
+  <description>Ground station (namespace /gcs). Receives only the drones' downlink topics (map/scan, map/photo, autonomy/status, tf, tf_static), never sends to drones. Merges the scans into one OctoMap (octomap_server) and publishes a downsampled live preview and survey coverage.</description>
+  <maintainer email="swarmsim@example.com">swarmsim</maintainer>
+  <license>BSD-3-Clause</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>octomap_server</exec_depend>
+  <exec_depend>swarmsim_autonomy</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

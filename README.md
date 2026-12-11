@@ -6,13 +6,20 @@ over uXRCE-DDS, with a Next.js mission-control dashboard.
 
 Scope: mapping, surveying and cooperative swarm flight.
 
-**Status:** Phase 4 (weather, failures, comms) done; Phase 5 (reference autonomy) in progress. See `docs/STATE.md`.
+**Status:** Phase 5 (reference autonomy) done; Phase 6 (full dashboard) next. See `docs/STATE.md`.
 
 ## Setup
 1. Windows side: `docs/SETUP_WINDOWS.md`
 2. Inside WSL2 Ubuntu 24.04: `./setup/bootstrap.sh`, then `./setup/verify_setup.sh`
 3. Build PX4 SITL and the ROS 2 workspace:
    `(cd external/PX4-Autopilot && make px4_sitl)` and `tools/build_ws.sh`
+
+## Phase 5: reference autonomy
+- `tools/phase5_demo.sh`: six drones split the survey block, the map grows on the dashboard
+  (http://localhost:3000), drone 3 loses a motor, drone 5 goes home on low battery, the others
+  fly their lanes.
+- `tools/phase5.sh base fail formation report`: the acceptance runs → `docs/phase5_results.md`.
+- Your own autonomy: replace `autonomy/`; the topics it may use are in `docs/INTERFACE.md`.
 
 ## Phase 4: weather, failures, radio
 - `tools/swarm.sh --env` adds the environment: `/swarm/inject` (one control point), the sensor

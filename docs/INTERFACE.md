@@ -183,3 +183,8 @@ cells in the rectangle. The acceptance compares the failure run against the run 
 4. Talk to other drones only through `radio/tx` / `radio/rx`; expect loss and delay.
 5. Replace `tools/phase5_mission.sh`'s agent/mapper lines with yours (or write your own `--then`
    script) and run `ros2 run swarmsim_env isolation_check` while it flies.
+6. Start every process with `setup/env.sh` sourced: a full run has more than 32 ROS 2 processes,
+   and without the wider Fast DDS discovery profile it loads (`config/fastdds_localhost.xml`,
+   DECISIONS D-035) two late starters may never see each other.
+7. The reference mapper takes its mounts as strings `camera_mount` / `lidar_mount` =
+   `"x y z roll pitch yaw"` (m, degrees, relative to `base_link` FLU), filled from `swarm.json`.

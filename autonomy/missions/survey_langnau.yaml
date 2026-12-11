@@ -1,0 +1,24 @@
+# Phase 5 reference mission: survey a 300 m x 300 m block west of the village with the whole swarm.
+# Read by every drone's agent and mapper and by the ground station (tools/phase5.sh).
+name: survey_langnau
+type: survey
+reference: {lat: 46.936753, lon: 7.786329, alt: 673.599}   # mission ENU origin = world anchor
+altitude_m: 50          # above each drone's take-off point; trees here reach 30 m, ground +-7 m
+speed_ms: 5.0
+transit_step_m: 8.0     # transit height = altitude + step * (id - 1); = separation, so layers never conflict
+separation_m: 8.0       # pairs closer than this: the higher id stops; reported minimum = truth
+avoid_m: 15.0           # repulsion starts here
+lost_s: 6.0             # no heartbeat for this long = drone lost
+rtl_soc: 0.25           # state of charge that sends a drone home (its lanes are re-allocated)
+camera: {hfov_rad: 1.5708, width_px: 640, height_px: 360}   # lite camera (config/sensors.yaml)
+area:
+  center: [-150, 150]   # mission ENU (m)
+  size: [300, 300]      # along lanes, across lanes
+  heading_deg: 0        # lanes run north-south
+  overlap: 0.75         # forward overlap between photos
+  sidelap: 0.6          # side overlap between lanes
+  run_in_m: 10
+mapping:
+  resolution_m: 0.5     # on-board voxel thinning = OctoMap resolution (measured: docs/STATE.md)
+  min_range_m: 1.5      # drop returns from the drone's own frame
+  max_range_m: 90

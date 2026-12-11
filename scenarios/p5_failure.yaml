@@ -1,0 +1,7 @@
+# Phase 5 scripted failure during the survey: drone 3 loses a motor (Gazebo MotorFailure plugin,
+# PX4 not told: it flips and falls), later drone 5's battery is set low (it flies home).
+name: p5_failure
+start: airborne
+events:
+  - "70s -> drone_3: motor_off via=gz motor=1"
+  - "100s -> drone_5: battery soc=0.2"

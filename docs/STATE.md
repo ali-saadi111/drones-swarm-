@@ -1,12 +1,12 @@
 # STATE
 
-_Last updated: 2026-12-10 (Phase 4 done; Phase 5 reference autonomy in progress)_
+_Last updated: 2026-12-11 (Phase 5 done; Phase 6 full dashboard next)_
 
 ## Where we are
-**Phase 4 — Weather, failures, comms: done.** One service (`/swarm/inject`, also from scenario
-YAML and the dashboard's S panel) controls wind, weather, sensor/motor/battery failures and the
-radio. Every failure was checked by its effect, stock PX4 next to a SITL-only patched build
-(docs/FAILURES.md). Phase 5 (reference autonomy) code is written and its runs are in progress.
+**Phase 5 — Reference autonomy: done.** Each drone runs its own agent and mapper (`autonomy/`),
+talking to PX4 only through its ROS 2 topics and to other drones only through the radio. Six drones
+split a 300 m survey block into lanes, photograph it with geotags, build one OctoMap at the ground
+station and re-share the lanes of a failed or low-battery drone. Phase 6 (full dashboard) is next.
 
 | Phase | Status |
 |---|---|
@@ -14,9 +14,31 @@ radio. Every failure was checked by its effect, stock PX4 next to a SITL-only pa
 | 1 Environment | done: hover 3/3, GPU gate go |
 | 2 Multi-drone, sensors, dashboard | done (one item under review: D-023 lite default) |
 | 3 World | done (review: D-026 centre, D-027 builder) |
-| 4 Weather, failures, comms | **done** (review: D-029 PX4 patch) |
-| 5 Reference autonomy | in progress |
+| 4 Weather, failures, comms | done (review: D-029 PX4 patch) |
+| 5 Reference autonomy | **done** |
 | 6–8 | not started |
+
+## Phase 5 acceptance (2026-12-10, `tools/phase5.sh`, 6 drones, lite)
+
+| # | Criterion | Measured | Result |
+|---|---|---|---|
+| 1 | Autonomy only via ROS 2; radio only between drones | isolation check passes in all 3 runs (agents, mappers, /gcs) | pass |
+| 2 | OctoMap at a sustainable resolution | 0.5 m; octomap 0.7–0.85 core, ≤ 1.7 GB, sim RTF 0.9 (D-034) | pass |
+| 3 | Geo-tagged images | JPEG + JSON sidecar + per-drone CSV (EKF lat/lon/alt, attitude) | pass |
+| 4 | Live map, downsampled server-side | `/gcs/map_preview` 0.5 Hz, 2 m cells ≤ 6000 + footprints | pass |
+| 5 | Formation, partition, lanes with overlap | V formation 5 waypoints; 8 lanes 40 m apart, photo every 14.1 m (75/60 %) | pass |
+| 6 | Re-allocation on failure / low battery | lane 3 → drone 4; lanes 5, 6 → drone 6 | pass |
+| 7 | Coverage with failure ≥ 90 % of without | 100 % / 100 % = 1.00 | pass |
+| 8 | No collisions, min separation reported | 8.4 / 8.5 m (target 8), formation 4.8 m (target 4) | pass |
+| 9 | docs/INTERFACE.md complete | Phase 5 topics, QoS, rates, frames, outputs, swap-in guide | pass |
+| 10 | Demo: split, map grows, a drone fails, others cover | `tools/phase5_demo.sh` (screenshots below) | pass |
+
+Demo screenshots: docs/screenshots/phase5_demo_split.jpg (lanes being flown, 150 s) and
+phase5_demo_cover.jpg (330 s: drone 3 crashed, drone 5 home on low battery, drone 6 flying their
+lanes, map 99 % covered). Seen there, for Phase 6: the map-info line overlaps the world label,
+the height legend stops at 30 m, and a crashed drone still reads "armed" (PX4 never disarms it).
+Details and load per run: docs/phase5_results.md. Coverage = share of 1 m cells of the survey
+rectangle inside at least one photo footprint (flat ground at take-off height).
 
 ## Phase 4 acceptance (2026-12-10)
 
@@ -170,6 +192,9 @@ and the bridge port answer.
 - `dashboard/`: Next.js 16 + TypeScript, production build, Inter self-hosted (@fontsource),
   dark/light (T), scale (+/−, saved), fallback map, `npm run shots|fps|bridge-compare`.
 - Phase 1 tools unchanged (`phase1_hover.sh`, `phase1_gpu_gate.sh`).
+- Phase 5: `tools/phase5.sh base fail formation report` (runs + docs/phase5_results.md),
+  `tools/phase5_demo.sh` (SHOTS=1 for screenshots), `tools/swarm.sh --mount survey`; missions in
+  `autonomy/missions/`, packages `swarmsim_autonomy` (agent, mapper) and `swarmsim_gcs`.
 - Phase 4: `tools/swarm.sh --env` (env_manager, sensor_fx, battery_model, comms_relay, beacons),
   `--scenario FILE`, `--log` (flight_log CSVs), `ros2 run swarmsim_env inject <target> <action>`,
   `failure_matrix`, `isolation_check`; `tools/build_px4.sh` (applies `patches/px4/`, rebuilds);
@@ -197,6 +222,11 @@ and the bridge port answer.
   build); default runs keep PX4's stock behaviour.
 - Rain/fog/light change sensor data only; wind is the only weather that moves the drone.
 - What PX4 does when the companion (autonomy) process dies mid-flight is not measured (D-016).
+- Phase 5 was run only on lite settings; full sensor mode with mapping was not tried (D-023).
+- Coverage assumes flat ground; the downlink to the ground station is perfect (SIM_VS_REALITY #23, #24).
+- Separation is kept by take-off order, height layers and yielding, not by a certified detect-and-avoid;
+  the margin over the target was 0.4–0.8 m.
+- Processes started without `setup/env.sh` miss the wider DDS discovery profile (D-035).
 
 ## Resume
 ```bash

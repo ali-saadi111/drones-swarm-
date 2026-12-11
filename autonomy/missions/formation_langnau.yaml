@@ -1,0 +1,16 @@
+# Formation flight: the lowest-id live drone leads around a square, the others hold V offsets.
+name: formation_langnau
+type: formation
+reference: {lat: 46.936753, lon: 7.786329, alt: 673.599}
+altitude_m: 20
+speed_ms: 4.0
+transit_step_m: 4.0     # = separation: drones form up on their own layer, then drop into the slot
+separation_m: 4.0
+avoid_m: 6.0
+lost_s: 6.0
+rtl_soc: 0.25
+formation:
+  speed_ms: 3.0
+  # [right, back] of the leader, metres, in the leader's direction of travel; slot 1 = 2nd lowest id
+  offsets: [[-8, 8], [8, 8], [-16, 16], [16, 16], [-24, 24]]
+  waypoints: [[-180, 160], [-100, 160], [-100, 240], [-180, 240], [-200, 150]]
