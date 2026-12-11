@@ -226,6 +226,10 @@ run in `logs/swarm/<time>-n<N>-<mode>/`:
 | `load.jsonl`, `isolation.log` | `phase5_load.py`, `isolation_check` | real-time factor and CPU; the namespace isolation result |
 | `metrics.json` | `tools/metrics.py` | the metrics and pass checks (formulas in its docstring and `tools/map_quality.py`) |
 
+Beside it, `launch.sh` keeps the inputs it generated and its own output in
+`logs/launch/<scenario>_<time>/` (`inputs/`, `generate.log`, `swarm.out`, `run` → the run folder);
+with `--inputs DIR` (as `tools/batch.sh` does) those go to `DIR` and `DIR.launch/`, one per run.
+
 
 ## Mapping gate (D-043)
 The mapper keeps scans and photos only while PX4 vouches for its position. Mission keys under

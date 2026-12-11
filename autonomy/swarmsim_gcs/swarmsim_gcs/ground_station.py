@@ -15,6 +15,8 @@ Out:
                             re-allocations, mission commands (sim time `t`, `severity`)
 Uplink (Phase 6, dashboard mission panel): /gcs/mission_cmd (std_msgs/String JSON)
   {"cmd": "start", "mission": {...partial...}, "drones": [ids]} merged over the template for its
+  type; {"cmd": "start"} without a mission flies the loaded mission file (one with standby: true
+  and a full mission, e.g. ./demo.sh; tools/launch.sh --wait-start);
   type (`mission_dir`/survey_langnau.yaml or formation_langnau.yaml) and sent to each
   /drone_k/autonomy/command; {"cmd": "pause"|"resume"|"abort", "drones": [ids]} relayed as is.
 Coverage = area of the survey rectangle inside at least one photo footprint / rectangle area,
@@ -127,13 +129,21 @@ class Gcs(Node):
         if cmd == 'start':
             if self.mission_state != 'standby':
                 return self.event('start refused: a mission already ran (restart the sim)', 'warning')
-            want = c.get('mission') or {}
-            kind = want.get('type', 'survey')
-            base = yaml.safe_load(open(os.path.join(self.mission_dir, f'{kind}_langnau.yaml')))
-            mission = merge(base, want)
-            mission['reference'] = self.m['reference']
-            mission.pop('standby', None)
-            mission['name'] = want.get('name', f'dashboard {kind}')
+            want = c.get('mission')
+            if want is None and self.m.get('area'):
+                # no mission in the command: fly the one loaded from the mission file, which waited
+                # for this start (./demo.sh: start once the pre-flight checklist passed)
+                mission, want = dict(self.m), {}
+                kind = mission.get('type', 'survey')
+                mission.pop('standby', None)
+            else:
+                want = want or {}
+                kind = want.get('type', 'survey')
+                base = yaml.safe_load(open(os.path.join(self.mission_dir, f'{kind}_langnau.yaml')))
+                mission = merge(base, want)
+                mission['reference'] = self.m['reference']
+                mission.pop('standby', None)
+                mission['name'] = want.get('name', f'dashboard {kind}')
             self.m = mission
             self.setup_mission()
             self.photos, self.cov_by, self.owner = [], {}, {}

@@ -349,7 +349,9 @@ export function useTelemetry(uiHz = 4) {
           const age = d.age_s == null ? null : d.age_s + (frozen.current ? 0 : (performance.now() - f.receivedAt) / 1000);
           const st = droneStatus(d, age);
           const prev = lastLevel.current.get(d.id);
-          const key = `${st.level}:${st.word.replace(/ \d+ s$/, '')}`;
+          // one alert per condition: the stale counter and PX4's failsafe after a critical battery
+          // (its expected consequence, already named in the first alert) do not raise new ones
+          const key = `${st.level}:${st.word.replace(/ \d+ s$/, '').replace(/^(Battery critical) · failsafe$/, '$1')}`;
           if (prev !== key) {
             lastLevel.current.set(d.id, key);
             if (frozen.current || performance.now() < quietUntil.current) continue;

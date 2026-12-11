@@ -1,8 +1,9 @@
 # STATE
 
-_Last updated: 2026-12-11 (Phases 7 and 8 done; signature demo and deliverables next)_
+_Last updated: 2026-12-11 (all phases done; signature demo checked 3 times end to end)_
 
 ## Where we are
+**Signature demo: done** (`./demo.sh`, 3/3 runs with all seven beats; see below).
 **Phase 7 — Scenarios, metrics, batch runs: done.** A scenario is one YAML file (world, drones,
 starts, weather, failures, mission, seed, optional randomization); `./launch.sh scenarios/<x>.yaml`
 runs it headless, records a bag and scores it (`metrics.json`); `tools/batch.sh` runs many
@@ -21,6 +22,48 @@ relay (`docs/BRIEF_REMAINING.md`).
 | 6 Full dashboard | **done** (Mapbox path not yet seen: no token) |
 | 7 Scenarios, metrics, batch | **done** (findings: GNSS noise spoils the map; separation under noise) |
 | 8 Sim to real | **done** (a plan; nothing here flies real hardware) |
+
+## Signature demo acceptance (2026-12-11, `tools/demo_check.sh 3`, D-046)
+
+Each run: `./demo.sh --no-browser` plus a headless browser on http://localhost:3000/?demo=1 at
+1920 × 1080 that records when each beat appears on screen and screenshots it
+(`dashboard/scripts/demo_check.mjs`), then the same beats from the logs. Three runs in a row,
+nothing changed between them. Beat 6 is the time the banner appeared (recorded in the page);
+beats 4 and 6 come within seconds of each other (sim 100–105 s). On screen the order is
+1, 2, 3 (area and the six lanes together, sim ~60 s), 5 (wind, sim ~80 s), 4 (first drones on
+their lanes, map growing, sim ~100 s), 6, 7: the wind rises while the drones are still in
+transit at their layered heights. Folders: `logs/demo_check/<run>/` (`beat_N_*.png`, `beats.json`,
+`result.json`).
+
+| Run | Wall s at beats 1/2/3/4/5/6/7 | Banner after fault | Take-off → debrief | Max tilt | Coverage | Logs |
+|---|---|---|---|---|---|---|
+| 20261211-123700_run1 | 33 / 58 / 77 / 135 / 101 / 141 / 445 | -0.2 s | 6.5 min | 40° | 100 % | 7/7 |
+| 20261211-124523_run2 | 33 / 60 / 81 / 140 / 106 / 140 / 444 | -0.2 s | 6.4 min | 42° | 100 % | 7/7 |
+| 20261211-125345_run3 | 33 / 59 / 76 / 134 / 105 / 140 / 444 | -0.0 s | 6.4 min | 36° | 100 % | 7/7 |
+
+Beats (screen / logs): 1 checklist "All 11 checks passed" with all six on the ground (standby),
+then the start; 2 six climb together (arming → climb within 1 s); 3 the 200 × 210 m area from
+`scenarios/signature.yaml`; 4 six lanes, map growing, first drones on their lanes; 5 wind 1.5 →
+6 m/s, cards tilt up to 36–42°; 6 drone 3 "Battery critical" banner at the injection (sim 103.5 s),
+card "Battery critical · failsafe", PX4 Land mode, five lanes after re-allocation; 7 debrief:
+100 % coverage, 5 of 6 landed, closest pair 8.0–8.7 m, 115–116 photos, 2 critical events, 1 re-allocation.
+Screenshots opened: beats 2, 4, 5, 6, 6b of run 1; 3 and 7 of run 2; 1 of run 3 (and every beat
+of the trial runs).
+Also checked: `./demo.sh --replay` (29.6 MB bag, Replay tag, 7:41 timeline, drone 3 down
+mid-replay); `./demo.sh --gazebo` (window up, 1920 × 1032 3D view of Langnau,
+`tools/gz_follow.sh 4` follows); `./demo.sh --draw` (`live_mission.mjs` 12/12: draw, start,
+pause, resume, abort, Space). Ctrl-C / SIGTERM stop every process (tested 4 times).
+**Not as briefed:** about 40 s to take-off and 6.4 min take-off → debrief, against "about 3
+minutes" (D-046 says why and what shortening would cost).
+Earlier attempts and the faults they found are in `logs/demo_check/superseded/`.
+`npm run verify` after the dashboard changes, against the demo replay (`logs/verify_final.out`):
+342/346. Every layout check passes (contrast, overflow, safe area, presenter text sizes, both
+sizes, both themes). The 4 failures are feature checks written for the Phase 6 motor-failure
+recording: at replay 300 s the signature drones have landed (no planned paths, nothing to
+interpolate); drone 3 has a battery, not a motor, failure; the banner-timing check seeks to 6 s
+before the first critical event and status alerts stay quiet for 5 s after a seek/play, so the
+battery alert is swallowed there (live, the banner came with the card in all three runs). Not
+re-run on the Phase 6 recording.
 
 ## Phase 8 acceptance (2026-12-11, `docs/SIM_TO_REAL.md`)
 
@@ -298,7 +341,7 @@ and the bridge port answer.
 - `tools/swarm.sh --world NAME --spawn launch|survey`; default world in swarm.yaml (`langnau`);
   `--world default` still gives PX4's flat grey world.
 - Dashboard fallback map draws the world's own aerial photo + building outlines, with data credits.
-- `tools/demo.sh` (Phase 2 demo, below); `tools/swarm.sh` (any N, mode, `--test hover`,
+- `tools/hover_demo.sh` (Phase 2 demo, below); `tools/swarm.sh` (any N, mode, `--test hover`,
   `--dashboard`, `--with/--then CMD`); cleans up everything on exit or Ctrl-C.
 - `tools/swarm_config.py`: swarm.yaml + sensors.yaml → per-drone models, bridge list, swarm.json.
 - `tools/measure.sh`, `tools/bench.sh`, `tools/bridge_compare.sh`, `tools/dash_capture.sh`.
@@ -354,7 +397,7 @@ Then, in Claude Code: `Continue from docs/STATE.md`.
 **One command** (inside Ubuntu-24.04, from `~/dev/swarmsim`), then open
 **http://localhost:3000** on Windows (F11 for full screen):
 ```bash
-tools/demo.sh
+tools/hover_demo.sh
 ```
 **What appears:** the Gazebo window opens on the Langnau world: green hills, forest, a valley
 town with red roofs (lite mode shows the buildings as plain boxes). Six quadcopters stand in an
@@ -374,7 +417,7 @@ centimetres."
 **One command** (inside Ubuntu-24.04, from `~/dev/swarmsim`), then open
 **http://localhost:3000** in a browser on Windows (F11 for full screen):
 ```bash
-tools/demo.sh
+tools/hover_demo.sh
 ```
 **What appears:** after ~30 s the Gazebo window shows six quadcopters on a grey plane in a 2 × 3
 grid. The dashboard shows a map with six numbered coloured markers and six cards. All six take
@@ -432,9 +475,24 @@ WSL gets 24 GB / 22 processors / 16 GB swap (`.wslconfig`; the old file is `.wsl
 - D-016 SITL runs without the ground-station-loss failsafe (`NAV_DLL_ACT=0`)
 
 ## Needs your eyes
+- **Signature demo on the real screen:** run `./demo.sh` once with the projector (or
+  `./demo.sh --replay` first, no simulator). Checked by me only in a headless 1920 × 1080 browser:
+  press F11 / P for full screen (browsers allow it only after a key press); smoothness and fps on
+  a real GPU browser; readability from the back row (`docs/PROJECTOR_CHECK.md`).
+- **Demo length:** about 40 s to take-off and 6.4 min to the debrief, not the brief's ~3 min.
+  Shorter needs a smaller area, a lower survey height or faster descent (D-046): your call.
+- **Beat order:** the wind rises (sim ~80 s) before the drones reach their lanes (~100 s); if the
+  story should be "survey, then wind", the wind event moves later in `scenarios/signature.yaml`.
+- **Second banner wording:** 3 s after "Drone 3: Battery critical" a critical event
+  "Drone 3: rtl -> failed" replaces it; it is engineer wording. Say if it should read e.g.
+  "Drone 3: PX4 is landing it" (ground station event text; not changed during the checked runs).
+- **Gazebo window (`./demo.sh --gazebo`):** the 3D view was checked by screenshot (Langnau
+  overview; following drone 4); the window's panels and its look on a projector were not seen.
+- **Replay opened mid-way:** a dashboard opened in the middle of a replay first lists
+  "Drone k: Stale" warnings for a moment; harmless, but visible.
 - **Mapbox token:** put `NEXT_PUBLIC_MAPBOX_TOKEN=...` in `dashboard/.env.local`, then
   `cd dashboard && npm run build`. Until then the dashboard shows the fallback map.
-- **Does the 3D world match the satellite map?** Once the token is in, run `tools/demo.sh` and
+- **Does the 3D world match the satellite map?** Once the token is in, run `./demo.sh --gazebo` and
   compare the Gazebo view with the Mapbox satellite map around the drones (same buildings, forest
   edges, roads). Until then compare `docs/screenshots/phase3/gz_full_*.png` with
   `data/langnau/overview.png` or map.geo.admin.ch at 46.9368 N 7.7863 E.
@@ -448,7 +506,7 @@ WSL gets 24 GB / 22 processors / 16 GB swap (`.wslconfig`; the old file is `.wsl
   in 2 columns, badge and credits readable in both themes. Not seen: the full world at street
   level in motion; the terrain texture is blurry up close (2 m photo, SIM_VS_REALITY #19).
 - **Dashboard on the real projector browser** (Windows): open http://localhost:3000 during
-  `tools/demo.sh` and check readability from the back of the room; screenshots are in
+  `./demo.sh` and check readability from the back of the room; screenshots are in
   `docs/screenshots/phase2/` (also `swarmsim-screenshots/phase2/` on the Windows side).
 - Phase 1 Gazebo view:
 - **Checked by screenshot, 2026-12-10** (Phase 1 hover, GUI on, run passed: RMS 0.036 m).

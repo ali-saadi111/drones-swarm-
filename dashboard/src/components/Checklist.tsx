@@ -73,11 +73,21 @@ export const CHECKS: Check[] = [
 const ICON = { pass: '✓', warn: '▲', fail: '✗' } as const;
 const CLS = { pass: 'ok', warn: 'caution', fail: 'critical' } as const;
 
-export default function Checklist({ swarm, onClose }: { swarm: Swarm; onClose: () => void }) {
+// auto (the signature demo, ?demo=1): runs again every 3 s until every check passes, then calls
+// onAllPassed (the demo starts the mission) and closes itself after AUTO_CLOSE_S, so the audience
+// sees "all passed" before the take-off.
+const AUTO_RETRY_MS = 3000, AUTO_CLOSE_S = 6;
+
+export default function Checklist({ swarm, onClose, auto = false, onAllPassed }:
+  { swarm: Swarm; onClose: () => void; auto?: boolean; onAllPassed?: () => void }) {
   const [results, setResults] = useState<(Result | null)[]>(CHECKS.map(() => null));
   const [running, setRunning] = useState<number | null>(null);
   const live = useRef(swarm);
-  useEffect(() => { live.current = swarm; });
+  // the page re-renders with every telemetry frame and passes new callbacks each time; keep the
+  // latest in refs so the auto timers below are not reset by every render
+  const cb = useRef({ onClose, onAllPassed });
+  useEffect(() => { live.current = swarm; cb.current = { onClose, onAllPassed }; });
+  const passedOnce = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const run = useCallback(() => {
@@ -101,6 +111,13 @@ export default function Checklist({ swarm, onClose }: { swarm: Swarm; onClose: (
 
   const done = results.filter(Boolean) as Result[];
   const fails = done.filter((r) => r.r === 'fail').length, warns = done.filter((r) => r.r === 'warn').length;
+  const finished = running == null && done.length === CHECKS.length;
+  useEffect(() => {
+    if (!auto || !finished) return;
+    if (!fails && !passedOnce.current) { passedOnce.current = true; cb.current.onAllPassed?.(); }
+    const t = setTimeout(fails ? run : () => cb.current.onClose(), fails ? AUTO_RETRY_MS : AUTO_CLOSE_S * 1000);
+    return () => clearTimeout(t);
+  }, [auto, finished, fails, run]);
   return (
     <aside className="overlay checklist" aria-label="Pre-flight checklist" data-essential>
       <header className="overlay-head">

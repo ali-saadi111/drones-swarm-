@@ -1,14 +1,17 @@
 # The signature demo (./demo.sh): six drones survey 200 m x 210 m west of Langnau (one lane each),
-# the wind picks up, drone 3 gets a CRITICAL battery at t = 70 s after every drone is airborne
-# (about 90 s after take-off began), PX4's failsafe lands it, the others take over its lane.
-# Fixed seed, so every showing has the same inputs. About 5 minutes from take-off to the debrief,
-# most of it the return and descent from the layered transit heights.
+# the wind picks up, drone 3 gets a CRITICAL battery at scenario t = 70 s (measured: sim 104 s;
+# scenario t = 0 is when all six are above 4.5 m, sim 33 s; the climb began at sim 27 s),
+# PX4 failsafe lands it, the others take over its lane.
+# Fixed seed, so every showing has the same inputs. Measured: about 40 s from launch to take-off (the
+# checklist), then 6.5-7 minutes to the debrief, most of it the return and descent from the
+# layered transit heights (D-046).
 name: signature
 seed: 7
 repeat: 3                              # showcase: tools/batch.sh runs it 3 times for the spread
 world: langnau
 drones: 6
 spawn: launch
+pad_spacing_m: 10       # > separation (8 m): drones take off and land together instead of taking turns (D-045)
 mount: survey
 mission: autonomy/missions/survey_langnau.yaml
 mission_overrides:

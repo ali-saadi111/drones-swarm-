@@ -17,6 +17,16 @@ from here on is recorded here and in `DECISIONS.md` (D-001).
 | NVIDIA | RTX 3070 8 GB, Windows driver 610.88 | `nvidia-smi` inside WSL |
 | Node.js | v24.24.0 (nvm) | `node --version` |
 
+### Added in Phases 6–8 (2026-12-11)
+
+| Component | Version | Used for |
+|---|---|---|
+| Next.js / React | 16.5.1 / 19.3.1 | dashboard (`dashboard/package-lock.json` pins the rest) |
+| Playwright (+ its Chromium) | 1.65.2 | `npm run verify`, `dashboard/scripts/demo_check.mjs` |
+| Python: numpy / PyYAML / shapely | 1.26.4 / 6.0.1 / 2.0.3 (Ubuntu apt; run with `PYTHONNOUSERSITE=1`: a user-site numpy 2.x breaks shapely) | metrics, map quality, scenario generator, world builder |
+| git-lfs | 3.4.1 | `bags/demo/` (the replay bag) |
+| ROS 2 bag storage | mcap (rosbag2 Jazzy plugin) | run bags, replay |
+
 Topic names in v1.18.0 carry the message version when it is not 0
 (`uxrce_dds_client/utilities.hpp`): `/fmu/out/vehicle_status_v4`,
 `/fmu/out/vehicle_local_position_v1`, `/fmu/out/vehicle_command_ack_v1`; `/fmu/in/*` used here are v0.
@@ -75,7 +85,7 @@ Not chosen: **ROS 2 Lyrical + Gazebo Jetty** runs on Ubuntu 26.04, which PX4 v1.
 - WSL `.wslconfig` keys: https://learn.microsoft.com/en-us/windows/wsl/wsl-config
 - CUDA/GPU on WSL (Windows driver only): https://docs.nvidia.com/cuda/wsl-user-guide/index.html
 
-## Still to verify on the machine (Phase 1)
+## Checked on the machine (Phase 1 list, all done: see the table at the top and STATE.md)
 
 - `gz sim --versions` reports 8.x, and the Jazzy `ros_gz` bridge talks to PX4's gz-harmonic.
 - PX4 v1.18 parameter names used in this repo (battery, failure injection, sensor noise) exist

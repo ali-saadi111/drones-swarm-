@@ -51,7 +51,10 @@ export default function TelemetryCard({ d, ageS, agent, env, heightMaxM, selecte
           <div className="fig"><span className="label">Battery{d.battery_src === 'model' ? <span className="detail"> (model)</span> : ''}</span><span className="value">{num(d.battery_pct, 0)}<small> %</small></span></div>
         </div>
         <dl className="rows">
-          <dt>Mode</dt><dd>{d.mode ?? '–'} · {d.armed ? 'armed' : 'disarmed'}</dd>
+          {/* airborne: armed goes without saying, so the line shows how far the drone leans instead
+              (wind; the signature demo's beat 5); on the ground: armed or not */}
+          <dt>Mode</dt><dd>{d.mode ?? '–'} · {d.armed && (d.alt_m ?? 0) > 3 && d.roll_deg != null && d.pitch_deg != null
+            ? `tilt ${Math.round(Math.hypot(d.roll_deg, d.pitch_deg))}°` : d.armed ? 'armed' : 'disarmed'}</dd>
           <dt>GPS</dt><dd>{gpsQuality(d)}</dd>
           <dt>Attitude</dt><dd>roll {num(d.roll_deg, 0)}° · pitch {num(d.pitch_deg, 0)}° · yaw {num(d.yaw_deg, 0)}°</dd>
           <dt>Health</dt>

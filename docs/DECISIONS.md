@@ -535,3 +535,26 @@ the mission keeps 8 m between drones in the air, so the pads should not be tight
 keep-out: ground −1.9 to −2.6 m, height range under each drone's 3 m footprint ≤ 0.14 m, no
 building, tree or pole within 6 m of any pad (world meshes). 10 m would also fit.
 **Comparison.** Phase 7 runs (4 m) stay in `logs/batch/phase7/` and `docs/phase7_batch.md`.
+
+## D-046 The signature demo starts only after the pre-flight checklist (2026-12-11)
+**Decision.** `./demo.sh` launches with `tools/launch.sh --wait-start`: the ground station loads
+the scenario's mission in standby, the six agents wait on their pads, and the dashboard
+(`?demo=1`, presenter mode) runs the checklist, re-checking every 3 s, and publishes
+`{cmd: start}` on `/gcs/mission_cmd` once all 11 checks pass. A start with no mission in it flies
+the loaded mission. Supporting changes:
+- `env_manager` re-sends `/swarm/env_state` every 2 s (a late subscriber missed the one latched
+  sample and the checklist, and so the demo, waited for ever);
+- the signature scenario uses 10 m pads (`pad_spacing_m: 10`, D-045), so all six take off and
+  land without queueing;
+- a critical battery outranks the generic failsafe on the cards and the banner:
+  "Battery critical · failsafe" at the moment PX4 takes over (it said "Failsafe" first, and
+  "Battery critical" only after the landing); one alert, not two.
+**Why.** The brief's beat order: checklist all ready, then take-off. Before this the drones
+took off while the checklist was still open and failing.
+**Not changed.** Flight code, PX4 parameters, physics, the failure itself (`battery soc=0.1` at
+70 s after all are airborne), the survey (200 × 210 m at 45 m, 5 m/s).
+**Length.** About 40 s from launch to take-off, then 6.5–7 minutes to the debrief, against "about
+3 minutes" in the brief. Most of it is the return and descent from the layered transit
+heights (drone 6, official run 1: climbs 45 → 85 m to return, then descends at about 1.4 m/s, 60 s). Shortening it would need a smaller area, a lower
+altitude or faster descent: a change to what is shown, so it is left for the owner to decide.
+

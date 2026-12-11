@@ -78,7 +78,8 @@ ln -sfn "$RUN_DIR" "$REPO/logs/swarm/latest"
 cp "$REPO/worlds/generated/swarm.json" "$RUN_DIR/"
 # shellcheck source=sim_common.sh
 source "$REPO/tools/sim_common.sh"
-trap 'sim_log "stopping"; sim_cleanup; exit 130' INT TERM
+THEN_PID=""
+trap 'sim_log "stopping"; [ -n "$THEN_PID" ] && kill -TERM "$THEN_PID" 2>/dev/null; sim_cleanup; exit 130' INT TERM
 sim_log "=== swarm: $SWARM_N drones, mode $SWARM_MODE, mappers $SWARM_MAPPERS, headless=${HEADLESS:-0}"
 sim_preclean
 SWARM_WD="$PX4_BUILD/rootfs/swarm"
@@ -201,7 +202,9 @@ if [ "$TEST" = hover ]; then
 fi
 if [ -n "$THEN" ]; then
   sim_log "running: $THEN"
-  RUN_DIR="$RUN_DIR" SWARM_N="$SWARM_N" bash -c "$THEN" || rc=1
+  # in the background + wait, so Ctrl-C / SIGTERM reach the trap at once (the trap stops it too)
+  RUN_DIR="$RUN_DIR" SWARM_N="$SWARM_N" bash -c "$THEN" & THEN_PID=$!
+  wait "$THEN_PID" || rc=1; THEN_PID=""
 fi
 if [ -n "$HOLD" ]; then
   # sleep in the background + wait, so Ctrl-C / SIGTERM reach the trap at once

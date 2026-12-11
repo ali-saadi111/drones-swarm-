@@ -71,11 +71,18 @@ class EnvManager(Node):
         self.gz.send_str('/swarm/wind', 'enable=1')
         self.create_service(Inject, '/swarm/inject', self.on_inject, callback_group=self.cbg)
         self.publish_state()
+        # re-sent every 2 s: a late subscriber (the dashboard's bridge) may miss the latched sample,
+        # and the demo's pre-flight checklist (and so take-off) waits for it
+        self.create_timer(2.0, self.publish_state)
         self.get_logger().info(f'env_manager up for {self.n} drones: /swarm/inject')
 
     # ---------------------------------------------------------------- helpers
     def publish_state(self):
-        self.pub_state.publish(String(data=json.dumps(self.state)))
+        try:
+            data = json.dumps(self.state)
+        except RuntimeError:                  # changed by an injection mid-dump: the next tick sends it
+            return
+        self.pub_state.publish(String(data=data))
 
     def event(self, target, action, args, ok, msg):
         e = {'t_sim': self.get_clock().now().nanoseconds * 1e-9, 't_wall': time.time(), 'target': target,

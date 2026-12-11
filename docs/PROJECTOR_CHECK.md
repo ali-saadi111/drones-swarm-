@@ -29,3 +29,19 @@ Then on the dashboard (http://localhost:3000):
 
 Keys: 1–9 select drone · F follow · M 2D/3D · Space pause · P presenter · T theme · +/− size ·
 N mission · S scenario · C checklist · D debrief · Enter acknowledge banner · ? help · Esc close.
+
+## The signature demo (`./demo.sh`)
+
+1. Before the audience arrives: steps 1–9 above, then `./demo.sh --replay` once (no simulator,
+   about 6 minutes) to see the whole show on the projector.
+2. `./demo.sh` opens http://localhost:3000/?demo=1 in the Windows browser: presenter mode is on,
+   the pre-flight checklist runs by itself (re-checking every 3 s until all 11 pass) and the
+   drones take off only then. Press **F11** (or **P**) for full screen: browsers allow full
+   screen only after a key press.
+3. About 40 s from start to take-off (simulator start-up + checklist), then about 6.5 minutes
+   to the debrief: survey, the wind rising to 6 m/s, drone 3's critical battery and PX4 landing
+   it, the others taking its lane, everyone landing, the debrief.
+4. `./demo.sh --gazebo` also opens the Gazebo window (1920 × 1080, panels closed); put it on the
+   second screen or use Alt-Tab. `tools/gz_follow.sh 4` makes its camera follow drone 4.
+5. Something wrong: Ctrl-C in the terminal stops everything; run `./demo.sh` again (same seed:
+   the same inputs every time).

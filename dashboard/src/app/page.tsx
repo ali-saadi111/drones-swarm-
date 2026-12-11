@@ -54,6 +54,22 @@ export default function Page() {
   const [airborneT, setAirborneT] = useState<number | null>(null);
   const [closestD, setClosestD] = useState<number | null>(null);
   const debriefAuto = useRef<number | null>(null);
+  const [demo, setDemo] = useState(false);
+
+  // ?presenter=1 starts in presenter mode (full screen still needs a key press: browsers allow it
+  // only after a user gesture); ?demo=1 (./demo.sh) = presenter + the checklist running on its own
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const isDemo = q.get('demo') === '1';
+    const t = setTimeout(() => {           // after the first render, so server and client HTML match
+      if (isDemo || q.get('presenter') === '1') {
+        document.documentElement.toggleAttribute('data-presenter', true);
+        setPresenter(true);
+      }
+      if (isDemo) { setDemo(true); setOverlay('checklist'); }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   const applyScale = useCallback((s: number) => {
     const v = Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, s)) * 10) / 10;
@@ -200,6 +216,7 @@ export default function Page() {
   useEffect(() => {
     const w = window as unknown as Record<string, unknown>;
     w.__dashMission = preview?.m.mission ?? null;
+    w.__dashArea = preview?.m.area ?? null;
     w.__dashAgents = Object.keys(preview?.m.drones ?? {}).sort((a, b) => Number(a) - Number(b)).map((k) => preview?.m.drones[k].st);
     w.__dashSim = sim;
     w.__dashSimT = simT;
@@ -266,7 +283,12 @@ export default function Page() {
       </section>
       <Timeline alerts={alerts} simT={simT} replay={replay}
         onSeek={(pos) => publish('/replay/control', { cmd: 'seek', pos })} onToggle={togglePause} />
-      {overlay === 'checklist' && <Checklist swarm={swarm} onClose={() => setOverlay(null)} />}
+      {overlay === 'checklist' && <Checklist swarm={swarm} auto={demo} onClose={() => { setDemo(false); setOverlay(null); }}
+        onAllPassed={() => {
+          // ./demo.sh: the drones wait on the ground with the scenario's mission loaded; start it
+          // only once every check passed (the ground station refuses if a mission already ran)
+          if (preview?.m.mission?.state === 'standby') publish('/gcs/mission_cmd', { cmd: 'start' });
+        }} />}
       {overlay === 'debrief' && <Debrief data={debriefData(preview?.m ?? null, alerts, airborneT, simT, closestD)} onClose={() => setOverlay(null)} />}
       {overlay === 'help' && <Help onClose={() => setOverlay(null)} />}
     </main>

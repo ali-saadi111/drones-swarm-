@@ -11,10 +11,12 @@ export function droneStatus(d: Drone, ageS: number | null): Status {
   const gpsLost = d.gnss_lost || (d.gps_age_s != null && d.gps_age_s > 2);
   if (d.motor_failure) return { level: 'critical', word: 'Motor failure' };
   if (gpsLost) return { level: 'critical', word: d.failsafe ? 'GPS lost · failsafe' : 'GPS lost' };
+  // battery before the generic failsafe: a critical battery is what makes PX4's failsafe land it
+  const batCrit = d.battery_pct != null && d.battery_pct < 15;
+  if (batCrit) return { level: 'critical', word: d.failsafe ? 'Battery critical · failsafe' : 'Battery critical' };
   if (d.failsafe) return { level: 'critical', word: 'Failsafe' };
-  if (d.battery_pct != null && d.battery_pct < 15) return { level: 'critical', word: 'Battery low' };
   if (ageS > 1.5) return { level: 'caution', word: `Stale ${ageS.toFixed(0)} s` };
-  if (d.battery_pct != null && d.battery_pct < 30) return { level: 'caution', word: 'Battery' };
+  if (d.battery_pct != null && d.battery_pct < 30) return { level: 'caution', word: 'Battery low' };
   if (d.gps_fix != null && d.gps_fix < 3) return { level: 'caution', word: 'Weak GPS' };
   return { level: 'ok', word: 'OK' };
 }
