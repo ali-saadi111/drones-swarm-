@@ -1,0 +1,20 @@
+# Degraded sensing and links: gusty wind, drone 4 loses GPS for 40 s, drone 5's radio drops for
+# 40 s. Both come back; whether the others take their lanes depends on how long they were silent.
+name: gps_radio
+seed: 23
+repeat: 3
+world: langnau
+drones: 6
+spawn: launch
+mount: survey
+mission: autonomy/missions/survey_langnau.yaml
+timeout_s: 1200
+start: airborne
+comms: {latency_ms: 60, loss: 0.04}
+gnss: {hstd: 1.0, vstd: 1.8, tau: 60}
+wind:
+  - {at: 0, speed: 5, dir: 300, turb: moderate, gust_rate: 2, gust_amp: 4}
+failures:
+  - {drone: 4, kind: gps_loss, at: 60, restore_at: 100}
+  - {drone: 5, kind: comms_down, at: 75, restore_at: 115}
+pass: {coverage_min: 0.9, separation_min_m: 1.0}

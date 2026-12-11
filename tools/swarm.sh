@@ -6,7 +6,8 @@
 #   tools/swarm.sh [--drones N] [--mode lite|full] [--mappers all|M] [--headless]
 #                  [--test hover] [--hover-s S] [--hold SECONDS] [--feed] [--dashboard]
 #                  [--with CMD] [--then CMD] [--world W] [--spawn launch|survey]
-#                  [--env] [--scenario FILE] [--log] [--mount default|survey]
+#                  [--env] [--scenario FILE] [--log] [--mount default|survey] [--seed S]
+#                  [--variation FILE] [--record]
 #
 #   --test hover   all drones take off together, hover 30 s, land; exits 0 only if all pass
 #   --hold S       keep the sim up for S seconds (0 = until Ctrl-C), e.g. for the dashboard
@@ -22,11 +23,16 @@
 #   --mount M      payload mount set (config/sensors.yaml mounts): survey = nadir camera and
 #                  push-broom LiDAR on the mappers (Phase 5 mapping)
 #   --log          record every drone (flight_log: CSV per drone in the run's log directory)
+#   --seed S       random seed for Gazebo (sensor noise) and sensor_fx; wind and radio seeds come
+#                  from the scenario (tools/scenario_gen.py). Default: Gazebo's own, sensor_fx 11
+#   --variation F  per-drone payload mass, sensor noise and battery capacity (tools/scenario_gen.py)
+#   --record       record a ROS 2 bag of every topic except raw camera images and LiDAR clouds
+#                  (RUN_DIR/bag; those two alone would be ~1 GB a minute); bags stay out of git
 #
 # Everything started is stopped on exit or Ctrl-C (tools/sim_common.sh). Logs: logs/swarm/<ts>/
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CFG_ARGS=(); TEST=""; HOLD=""; FEED=""; THEN=""; WITH=""; DASH=""; HOVER_S=30; ENV=""; SCEN=""; FLOG=""
+SEED=""; RECORD=""; CFG_ARGS=(); TEST=""; HOLD=""; FEED=""; THEN=""; WITH=""; DASH=""; HOVER_S=30; ENV=""; SCEN=""; FLOG=""
 while (($#)); do
   case "$1" in
     --drones) CFG_ARGS+=(--drones "$2"); shift ;;
@@ -46,7 +52,10 @@ while (($#)); do
     --mount) CFG_ARGS+=(--mount "$2"); shift ;;
     --scenario) SCEN="$2"; ENV=1; FLOG=1; TEST=hover; shift ;;
     --log) FLOG=1 ;;
-    -h|--help) sed -n 2,31p "$0"; exit 0 ;;
+    --seed) SEED="$2"; shift ;;
+    --variation) CFG_ARGS+=(--variation "$(realpath "$2")"); shift ;;
+    --record) RECORD=1 ;;
+    -h|--help) sed -n 2,32p "$0"; exit 0 ;;
     *) echo "unknown option $1"; exit 2 ;;
   esac
   shift
@@ -86,8 +95,9 @@ WORLD_SDF="${SWARM_WORLD_SDF:-$PX4_GZ_WORLDS/$SWARM_WORLD.sdf}"
 # The world SDF's <spherical_coordinates> is the only geo-anchor (DECISIONS D-026): PX4's
 # px4-rc.gzsim would move the world origin if these were set.
 unset PX4_HOME_LAT PX4_HOME_LON PX4_HOME_ALT
-sim_start gz_server gz sim --verbose=1 -r -s "$WORLD_SDF"
-[ -z "${HEADLESS:-}" ] && sim_start gz_gui gz sim -g --gui-config "$REPO/config/gz_gui.config"
+[ -n "$SEED" ] && echo "$SEED" >"$RUN_DIR/seed"
+sim_start gz_server gz sim --verbose=1 -r -s ${SEED:+--seed "$SEED"} "$WORLD_SDF"
+[ -z "${HEADLESS:-}" ] && sim_start gz_gui gz sim -g --gui-config "${GZ_GUI_CONFIG:-$REPO/config/gz_gui.config}"  # demo: gz_gui_demo.config
 t=0
 until gz service -i --service "/world/$SWARM_WORLD/scene/info" 2>/dev/null | grep -q "Service providers"; do
   t=$((t+1)); if ((t > 60)); then sim_log "Gazebo world did not come up"; sim_cleanup; exit 1; fi; sleep 1
@@ -139,7 +149,7 @@ if [ -n "$DASH" ]; then
 fi
 if [ -n "$ENV" ]; then
   sim_start env_manager env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env env_manager --ros-args -p use_sim_time:=true
-  sim_start sensor_fx env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env sensor_fx --ros-args -p use_sim_time:=true
+  sim_start sensor_fx env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env sensor_fx --ros-args -p use_sim_time:=true ${SEED:+-p seed:=$SEED}
   sim_start battery_model env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env battery_model --ros-args -p use_sim_time:=true
   sim_start comms_relay env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env comms_relay --ros-args -p use_sim_time:=true
   for k in $(seq 1 "$SWARM_N"); do
@@ -151,6 +161,12 @@ if [ -n "$ENV" ]; then
 fi
 if [ -n "$FLOG" ]; then
   sim_start flight_log env RUN_DIR="$RUN_DIR" ros2 run swarmsim_env flight_log --ros-args -p use_sim_time:=true -p out_dir:="$RUN_DIR"
+fi
+if [ -n "$RECORD" ]; then
+  # everything but the raw sensor streams and the ground station's map re-publications (the
+  # mappers' thinned scans, map/scan, are kept: the map can be rebuilt; the final map is map.bt)
+  sim_start bag_record ros2 bag record -s mcap -o "$RUN_DIR/bag" -a \
+    --exclude-regex '.*/(camera/image|lidar/points|perception/camera/image|perception/lidar/points)$|^/gcs/(cloud_in|occupied_cells_vis_array|free_cells_vis_array|octomap_binary|octomap_full|octomap_point_cloud_centers|projected_map)$'
 fi
 sim_log "swarm up"
 

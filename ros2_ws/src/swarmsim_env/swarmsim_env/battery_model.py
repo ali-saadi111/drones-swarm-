@@ -65,6 +65,8 @@ class BatteryModel(Node):
             'motor_constant': 8.54858e-06, 'rotor_radius_m': 0.127, 'air_density': 1.15,
             'figure_of_merit': 0.65, 'drive_efficiency': 0.80, 'avionics_w': 12.0,
             'warn_soc': 0.25, 'critical_soc': 0.12, 'px4_link': True, 'start_soc': 1.0}.items()}
+        # Phase 7 domain randomization: swarm.json drone 'variation' {'capacity_x': 0.9} scales the pack
+        self.cap_x = {d['name']: float(d.get('variation', {}).get('capacity_x', 1.0)) for d in self.sw['drones']}
         self.packs, self.w, self.drain, self.flags, self.pub, self.cmd = {}, {}, {}, {}, {}, {}
         self.nonce = {}
         self.lock = threading.Lock()
@@ -73,7 +75,7 @@ class BatteryModel(Node):
         self.gz = GzNode()
         for d in self.sw['drones']:
             n, k = d['name'], d['id']
-            self.packs[n] = self.new_pack()
+            self.packs[n] = self.new_pack(n)
             self.w[n], self.drain[n], self.flags[n] = [0.0] * 4, 1.0, set()
             self.pub[n] = self.create_publisher(BatteryState, f'/{n}/sim/battery', 10)
             self.cmd[n] = (k, self.create_publisher(VehicleCommand, f'/{n}/fmu/in/vehicle_command', PX4_QOS))
@@ -84,9 +86,10 @@ class BatteryModel(Node):
         self.create_timer(0.05, self.tick)
         self.get_logger().info('battery model up (custom: Thevenin LiPo + rotor power)')
 
-    def new_pack(self):
+    def new_pack(self, n=None):
         c = self.cfg
-        return Pack(c['cells'], c['capacity_ah'], c['r0_ohm'], c['r1_ohm'], c['c1_f'], c['start_soc'])
+        cap = c['capacity_ah'] * self.cap_x.get(n, 1.0)
+        return Pack(c['cells'], cap, c['r0_ohm'], c['r1_ohm'], c['c1_f'], c['start_soc'])
 
     def on_motors(self, n, m):
         with self.lock:

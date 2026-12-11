@@ -1,0 +1,19 @@
+# Full motor loss, shown honestly (not part of the polished demo): one rotor of drone 2 stops
+# mid-survey and PX4 is not told. A quadcopter cannot fly on three rotors; it falls. The others
+# notice the silence (lost_s) and take over its lanes.
+name: motor_failure
+seed: 11
+repeat: 3
+world: langnau
+drones: 6
+spawn: launch
+mount: survey
+mission: autonomy/missions/survey_langnau.yaml
+timeout_s: 1200
+start: airborne
+comms: {latency_ms: 20, loss: 0.01}
+wind:
+  - {at: 0, speed: 3, dir: 200, turb: light}
+failures:
+  - {drone: 2, kind: motor_off, at: 70}
+pass: {coverage_min: 0.9, separation_min_m: 1.0}

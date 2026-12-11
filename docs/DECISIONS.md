@@ -453,3 +453,46 @@ TypeScript 7, and npm overrides did not reach the nested peer dependency, so the
 `typescript` 5.9.3 (type-check unchanged: clean). Flat config `dashboard/eslint.config.mjs`
 (core-web-vitals + typescript), `npm run lint` = `eslint src`. Installed with
 `--legacy-peer-deps` like the rest of the dashboard.
+
+### D-039 Scenario files resolve to fixed inputs; randomization is drawn, not run (Phase 7)
+A scenario file (`scenarios/*.yaml` with a `mission:` key) names world, drones, spawn, mount,
+mission (+ overrides), weather, scripted failures, radio, GNSS model, timeout, pass rules and a
+seed; an optional `randomize:` block gives ranges (area, height, wind, failures, payload mass,
+camera / LiDAR noise, battery capacity, GNSS noise, radio latency and loss).
+`tools/scenario_gen.py` draws everything once, from `random.Random(seed * 1000 + index)`, and
+writes the run's inputs (mission, timed events, per-drone variation, launch settings including
+the Gazebo / wind / radio seeds) with sorted keys and fixed rounding. Nothing random is decided
+while the run flies, so "same seed" means byte-identical input files, which `tools/phase7.sh gen`
+and the batch report check with a byte compare. Outcomes are *not* identical: PX4, Gazebo and
+ROS 2 are many processes with non-deterministic scheduling, and PX4 SITL's own GNSS noise has no
+seed; the brief asks for identical inputs and the spread of outcomes, which the showcase × 3 runs
+report. Payload mass is an extra link on the stock x500 (its own physics untouched, as for every drone model: tools/swarm_config.py);
+battery capacity scales the pack of `battery_model` (D-030).
+
+### D-040 Map quality = completeness × accuracy × (1 − ghosts) against the world meshes (Phase 7)
+Truth is the meshes the world is built from, rasterised to a 1 m top-surface grid over the
+mission area (wires left out: below the 0.5 m map resolution). The map is `map.bt` (OctoMap,
+parsed directly), each cell taking its highest occupied voxel. Completeness = cells with any
+voxel; accuracy = observed cells within 1 m (two voxels) of truth; ghosts = voxels more than 1 m
+above the truth surface (things that are not there). A 2.5D score fits a nadir survey: walls under
+roofs are not expected in the map. `tools/map_quality.py` documents the formula.
+
+### D-041 What a run records (Phase 7)
+`./launch.sh` records one ROS 2 bag per run (mcap, `RUN_DIR/bag`, never in git): every topic
+except the raw Gazebo camera images and LiDAR clouds and the ground station's map
+re-publications (OctoMap binary / full / marker / centres / projected map / cloud_in). With
+those the first test bag reached 8.7 GB for one 8-minute run; without them about 0.1–0.5 GB. What
+is dropped can be rebuilt: the mappers' thinned scans (`drone_k/map/scan`) are kept, the final map
+is `map.bt`, photos are on disk. Runs with the dashboard record the dashboard topics instead.
+
+### D-042 The signature demo is a scenario file plus a dashboard demo mode (section 11)
+`./demo.sh` = `./launch.sh scenarios/signature.yaml --dashboard` and the browser opened at
+`?demo=1`: presenter mode and the pre-flight checklist running by itself (again every 3 s until all
+pass, then it closes after 6 s), so the beats follow the real system state instead of a script
+of screens. Drones arm about 30 s after start, which leaves the checklist time before take-off.
+The scenario is one lane per drone (200 m × 210 m at 45 m) so the showing stays near the brief's
+3 minutes of flying plus the return; battery failure at 70 s after every drone is airborne ≈ 90 s
+after take-off began, mid-lane for drone 3. Card "Mode" lines show tilt instead of "armed" while
+airborne (beat 5: the drones lean into the wind). `--draw` uses the standby mission and the same
+events (they wait for every drone to be airborne), `--replay` the recorded run from
+`bags/demo/signature` (Git LFS, downsampled by `tools/bag_downsample.py`).

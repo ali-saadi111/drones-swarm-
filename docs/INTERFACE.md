@@ -1,4 +1,4 @@
-# Interface (Phases 1-6)
+# Interface (Phases 1-7)
 
 What a drone looks like from ROS 2 and from the dashboard. Everything here is generated from
 `config/swarm.yaml` + `config/sensors.yaml` by `tools/swarm_config.py`; `k` is the drone number
@@ -206,3 +206,22 @@ cells in the rectangle. The acceptance compares the failure run against the run 
    DECISIONS D-035) two late starters may never see each other.
 7. The reference mapper takes its mounts as strings `camera_mount` / `lidar_mount` =
    `"x y z roll pitch yaw"` (m, degrees, relative to `base_link` FLU), filled from `swarm.json`.
+
+## Run folder and scenario inputs (Phase 7)
+
+`./launch.sh scenarios/<name>.yaml` (and `tools/batch.sh`, `./demo.sh`) leave everything about one
+run in `logs/swarm/<time>-n<N>-<mode>/`:
+
+| File | Written by | Content |
+|---|---|---|
+| `inputs/mission.yaml`, `scenario.yaml`, `variation.json`, `launch.json`, `run.json`, `git_rev` | `tools/scenario_gen.py` | the exact inputs (same seed + index = byte-identical, D-039) and the code version |
+| `swarm.json` | `tools/swarm_config.py` | drones, roles, poses, topics, per-drone `variation` |
+| `run.log`, `<process>.log` | every launcher | one log per process |
+| `agent_k.log` | agent | `AGENT {json}` events: `state A -> B`, `plan`, `lane allocated to me`, `lane done`, `drone lost: lanes re-allocated` |
+| `flight_drone_k.csv` | `flight_log` | 20 Hz: Gazebo truth (`tx ty tz`), PX4 estimate, attitude, GPS, nav state, failsafe flags, battery model (V, A, SoC), wind |
+| `scenario_events.jsonl` | scenario node | every timed injection: `t_sim` (from airborne), `t_abs`, answer |
+| `gcs_final.json`, `gcs_coverage.png`, `map.bt` | ground station | coverage, photo count, voxels; the OctoMap |
+| `images/drone_k/*.jpg` + CSV | mapper | survey photos with position and attitude |
+| `bag/` | `ros2 bag record` (`--record`, D-041) | every topic except raw images / clouds / map echoes |
+| `load.jsonl`, `isolation.log` | `phase5_load.py`, `isolation_check` | real-time factor and CPU; the namespace isolation result |
+| `metrics.json` | `tools/metrics.py` | the metrics and pass checks (formulas in its docstring and `tools/map_quality.py`) |

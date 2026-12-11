@@ -1,14 +1,14 @@
 # STATE
 
-_Last updated: 2026-12-11 (Phase 6 done; Phase 7 scenarios, metrics, batch next)_
+_Last updated: 2026-12-11 (Phase 7 done; Phase 8 and the signature demo next)_
 
 ## Where we are
-**Phase 6 — Full dashboard: done.** The dashboard now runs a whole mission: draw the area on
-the map, start, pause, resume, abort; inject weather and failures; pre-flight checklist from real
-checks; timeline, event log and critical banner; 3D view; camera feed; presenter mode for a
-projector; replay of any recorded run in the same UI with scrubbing; end-of-mission debrief.
-Space pauses the simulation itself (PX4 lockstep holds, D-037). Phase 7 (scenarios, metrics,
-batch runs) is next.
+**Phase 7 — Scenarios, metrics, batch runs: done.** A scenario is one YAML file (world, drones,
+starts, weather, failures, mission, seed, optional randomization); `./launch.sh scenarios/<x>.yaml`
+runs it headless, records a bag and scores it (`metrics.json`); `tools/batch.sh` runs many
+unattended (resumable after a shutdown) and writes a comparison report. 19/19 runs passed:
+10 randomized + 3 showcases × 3 (`docs/phase7_batch.md`). The Phase 7–8 brief arrived later by
+relay (`docs/BRIEF_REMAINING.md`).
 
 | Phase | Status |
 |---|---|
@@ -19,7 +19,33 @@ batch runs) is next.
 | 4 Weather, failures, comms | done (review: D-029 PX4 patch) |
 | 5 Reference autonomy | done |
 | 6 Full dashboard | **done** (Mapbox path not yet seen: no token) |
-| 7–8 | not started |
+| 7 Scenarios, metrics, batch | **done** (findings: GNSS loss spoils the map; separation under noise) |
+| 8 Sim to real | in progress |
+
+## Phase 7 acceptance (2026-12-11, `tools/phase7.sh`, 6 drones, lite)
+Batch `logs/batch/phase7/` (report.md, batch.jsonl), copied to `docs/phase7_batch.md`. Inputs of
+every run: `logs/swarm/<run>/inputs/`. Map quality formula: D-040, `tools/map_quality.py`.
+
+| # | Criterion | Measured | Result |
+|---|---|---|---|
+| 1 | Same seed → identical inputs | `phase7.sh gen`: 5/5 regenerations byte-identical, other seed differs; batch: 3 showcases × 3 repeats, 5 input files each, 0 differ | pass |
+| 2 | Metrics computed | every run: completion, coverage, map Q (C×A×(1−G) vs meshes), mission + flight time, energy, closest pair, near-misses, collisions, time to recover per failure | pass |
+| 3 | 10 randomized runs unattended + report | random_survey i01–i10 (area, height, wind, failures, payload, sensor noise, battery, GNSS, radio latency/loss): 10/10 passed; 100 % coverage; Q 0.38 (0.20–0.56); 0 collisions | pass |
+| 4 | Showcase ×3 with spread | signature Q 0.47–0.60, 383–398 s, closest 8.0–8.2 m, re-allocation 0.4–0.5 s; motor_failure Q 0.57–0.64, 436–438 s, 0.5–0.8 s; gps_radio Q 0.12–0.19, 494–498 s, 5.4–5.6 s | pass |
+| 5 | Bags recorded | every run, ~370–470 MB each (raw images/clouds/map echoes excluded, D-041); git-ignored | pass |
+| 6 | Shutdown mid-batch | PC went offline after run 8; `batch.sh` made resumable, resumed at run 9, partial run moved to `logs/stale/` | pass |
+
+**Findings (real, not fixed quietly):**
+- GNSS loss spoils the map: after drone 4 loses GPS (gps_radio) its mapper keeps inserting scans
+  while the estimate drifts, so 39 % of mapped cells are ghosts and Q drops to 0.12–0.19 (vs
+  0.47–0.64). Coverage and safety unaffected. Suggested fix: mapper drops scans while PX4 flags
+  the position estimate degraded (`vehicle_local_position.xy_valid` / eph above a limit).
+- Separation under GNSS noise: with 1–1.4 m GNSS noise the closest pair came to 3.8–4.7 m against
+  the 8 m mission separation (near-miss episodes up to 9 per run); never below 1 m. The agents
+  separate on estimated positions; real GNSS noise needs a larger margin or RTK (SIM_TO_REAL §6).
+- Metrics fixes during the batch: airborne time no longer needs the `armed` column (empty in
+  some flight logs); a drone's "reaction" counts only within 30 s of the failure. All 19 runs
+  re-scored with the fixed `tools/metrics.py` (original lines in `batch.jsonl.orig`).
 
 ## Phase 6 acceptance (2026-12-11)
 Live: `tools/phase6_demo.sh` (6 drones, lite) driven by `dashboard/scripts/live_mission.mjs`.
