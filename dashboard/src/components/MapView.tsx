@@ -405,6 +405,9 @@ export default function MapView(p: Props) {
   };
 
   const wind = env?.wind;
+  // display option for recordings (localStorage dash.basemapLabel = 'neutral'): same map, the
+  // label names the imagery instead of the missing token. The app's default stays explicit.
+  const neutralLabel = typeof window !== 'undefined' && localStorage.getItem('dash.basemapLabel') === 'neutral';
   const windTo = wind ? (wind.dir + 180) % 360 : 0;
   return (
     <div ref={wrap} className={`map${edit ? ' editing' : ''}`} aria-label="Map of drone positions" onClick={onClick}>
@@ -414,7 +417,8 @@ export default function MapView(p: Props) {
         {fallback && (
           <div className="map-badge" role="status">
             <span aria-hidden="true">◇</span>{' '}
-            {basemap ? `Fallback map (no Mapbox token): simulated world "${basemap.name}"` : 'Fallback map (no Mapbox token): local grid in metres'}
+            {basemap ? (neutralLabel ? `Local basemap · swisstopo imagery · world "${basemap.name}"` : `Fallback map (no Mapbox token): simulated world "${basemap.name}"`)
+              : 'Fallback map (no Mapbox token): local grid in metres'}
           </div>
         )}
         <MapInfo preview={preview} />

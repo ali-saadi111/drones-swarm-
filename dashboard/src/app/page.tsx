@@ -207,7 +207,9 @@ export default function Page() {
     }
   }, [preview, startT, simT, closestD, airborneT]);
 
-  const lk = LINK_TEXT[link];
+  // in a replay the link pill says Replay (with the bag and rate), not Live
+  const lk = link === 'live' && replay
+    ? { icon: '●', word: `Replay · ${replay.bag}${replay.rate !== 1 ? ` · ${replay.rate}×` : ''}`, cls: 'info' } : LINK_TEXT[link];
   const tNow = Math.max(now, frame?.receivedAt ?? 0);
   // while the sim or the replay is paused no data is expected: ages stay where they were
   const frozen = !!sim?.paused || (replay != null && !replay.playing);
@@ -268,7 +270,7 @@ export default function Page() {
           )}
         </div>
         <div className="top-right">
-          {replay ? <span className="tag replay">Replay · {replay.bag}{replay.rate !== 1 ? ` · ${replay.rate}×` : ''}</span> : null}
+          {replay && link !== 'live' ? <span className="tag replay">Replay · {replay.bag}</span> : null}
           {paused && <span className="tag status-caution" role="status">❚❚ {replay ? 'Replay paused' : 'Simulation paused'}</span>}
           {note && <span className="tag status-caution" role="status">{note}</span>}
           <span className={`status status-${lk.cls}`} role="status" data-essential><span aria-hidden="true">{lk.icon}</span> {lk.word}</span>

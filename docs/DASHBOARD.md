@@ -18,8 +18,8 @@ one). Fonts (Inter for text, IBM Plex Mono for figures and times, both @fontsour
 the internet except Mapbox tiles when a token is set.
 
 ## Screen
-- **Top bar**: mission type and state, sim time, coverage (key figures), Replay / Sim paused tags,
-  link state.
+- **Top bar**: mission type and state, sim time, coverage, drones airborne (key figures), paused
+  tag, link state (Live / Connecting / Offline; in a replay the pill reads "Replay · bag · rate").
 - **Map (2D)** — fallback basemap (the world's own aerial photo + buildings, labelled "Fallback
   map") unless `dashboard/.env.local` has `NEXT_PUBLIC_MAPBOX_TOKEN`. Drawn on canvas, every
   frame, positions interpolated between the 4 Hz telemetry samples: map cells coloured by height,
@@ -32,8 +32,10 @@ the internet except Mapbox tiles when a token is set.
   merged map as points coloured by height (point size = map cell × the +/− scale), drones as
   fixed-size numbered sprites with a stem to the ground, trails, survey area. Drag to orbit.
 - **Telemetry cards** — altitude, speed, battery (model), mode and arming, GPS fix / satellites /
-  accuracy, attitude, health (PX4 faults and injected failures), status word with icon, autonomy
-  state. Click or 1–9 selects.
+  accuracy, attitude, health (the active failure: critical battery, PX4 faults and failsafe, injected
+  failures), short status pill with icon (full text in its label), autonomy state. Altitude on the
+  ground shows 0 m when PX4's estimate is slightly negative (display only; `alt_m` in telemetry is
+  unchanged). Click or 1–9 selects.
 - **Camera** — selected drone's JPEG (320 px, 2 Hz), aspect kept, never shown larger than 2× its
   pixels, drone number + sim time of the frame on it. States: *Offline*, *No signal* (the drone has
   no camera topic, dashed), *Waiting for the first frame*, *Paused*, *Stalled* (no frame for 3 s of
@@ -87,7 +89,9 @@ for the dashboard.
 ## Mapbox
 With `dashboard/.env.local` → `NEXT_PUBLIC_MAPBOX_TOKEN` the map uses Mapbox GL; the token is read
 only from there and never printed or committed. Without it (the state on this machine) the local
-fallback basemap is used and labelled as such. **No tile caching**: Mapbox Product Terms
+fallback basemap is used and labelled as such. For recordings only, `localStorage
+dash.basemapLabel = 'neutral'` names the imagery instead ("Local basemap · swisstopo imagery");
+the demo video uses it, the app's default label stays "Fallback map (no Mapbox token)". **No tile caching**: Mapbox Product Terms
 (20 Oct 2026) §2.8.1 allow caching map content only on the end user's device, up to 30 days, filled
 directly from the Mapbox APIs, and §1.9 forbids otherwise downloading, caching or storing it; so
 the dashboard relies on the browser's own cache and never pre-downloads or proxies tiles.

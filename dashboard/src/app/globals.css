@@ -170,6 +170,7 @@ body.cursor-hidden, body.cursor-hidden * { cursor: none !important; }
 .topbar .status-ok { background: var(--ok-soft); }
 .topbar .status-caution { background: var(--caution-soft); }
 .topbar .status-critical { background: var(--critical-soft); }
+.topbar .status-info { background: var(--info-soft); }
 
 /* ---- critical banner: full width, over the content (no layout shift) ---- */
 .banner {
@@ -243,7 +244,7 @@ body.cursor-hidden, body.cursor-hidden * { cursor: none !important; }
 .cards { min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--gap); }
 .empty { grid-column: span 2; color: var(--text-muted); font-size: max(var(--min), 1.2rem); align-self: center; text-align: center; }
 .card {
-  position: relative; min-height: 0; overflow: hidden;
+  position: relative; min-height: 0; overflow: hidden; container: card / size;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
   padding: 0.45rem 0.75rem 0.4rem; display: flex; flex-direction: column; gap: 0.25rem;
   transition: opacity 400ms linear;
@@ -262,8 +263,10 @@ body.cursor-hidden, body.cursor-hidden * { cursor: none !important; }
 .role { color: var(--text-muted); font-size: max(var(--min), 0.9rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .card .status {
   display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.08rem 0.55rem; border-radius: 999px;
-  font-size: max(var(--min), 0.85rem); border: 1px solid currentColor; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+  font-size: max(var(--min), 0.85rem); border: 1px solid currentColor; flex: 0 0 auto; white-space: nowrap;
 }
+/* a short card (critical banner open, small window) drops the attitude row so Health stays visible */
+@container card (max-height: 9.2rem) { .rows .opt { display: none; } }
 .card .status-ok { background: var(--ok-soft); }
 .card .status-caution { background: var(--caution-soft); }
 .card .status-critical { background: var(--critical-soft); }
