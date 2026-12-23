@@ -225,23 +225,55 @@ export default function Page() {
   const hMax = heightMax(preview?.m.mission?.altitude_m, n, 8);
   const ms = preview?.m.mission;
   const cov = preview?.m.coverage?.covered;
+  const airborne = drones.filter((d) => (d.alt_m ?? 0) > 3).length;
 
   return (
     <main className={`screen${presenter ? ' presenter' : ''}`}>
       <header className="topbar">
-        <h1 className="title">Swarm</h1>
-        <span className="meta" data-essential>
-          {replay ? <span className="tag">Replay · {replay.bag}{replay.rate !== 1 ? ` · ${replay.rate}×` : ''}</span> : null}
-          {ms ? `${ms.type === 'survey' ? 'Survey' : 'Formation'} · ${ms.state}` : drones.length ? `${drones.length} drones` : 'No drones yet'}
-        </span>
-        <span className="key-figure sim-time" aria-label="Sim time" data-essential>
-          {simT != null ? fmtT(simT) : '–:––'}<small> sim time</small>
-        </span>
-        {cov != null && <span className="key-figure coverage" aria-label="Coverage" data-essential>{(cov * 100).toFixed(0)}<small> % covered</small></span>}
-        {paused && <span className="tag status-caution" role="status">❚❚ {replay ? 'Replay paused' : 'Simulation paused'}</span>}
-        {note && <span className="tag status-caution" role="status">{note}</span>}
-        <span className={`status status-${lk.cls}`} role="status" data-essential><span aria-hidden="true">{lk.icon}</span> {lk.word}</span>
-        <span className="hint">? keys · P presenter</span>
+        <div className="brand">
+          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 2.5 27.7 9.25v13.5L16 29.5 4.3 22.75V9.25Z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            {[[16, 8.5], [22.5, 12.25], [22.5, 19.75], [16, 23.5], [9.5, 19.75], [9.5, 12.25]].map(([x, y]) => (
+              <circle key={`${x}-${y}`} cx={x} cy={y} r="1.9" fill="currentColor" />
+            ))}
+            <circle cx="16" cy="16" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+          <div className="brand-text">
+            <h1 className="title">swarmsim</h1>
+            <span className="brand-sub">Ground station</span>
+          </div>
+        </div>
+        <div className="readouts">
+          <div className="readout">
+            <span className="ro-label">Mission</span>
+            <span className="meta" data-essential>
+              {ms ? <>{ms.type === 'survey' ? 'Survey' : 'Formation'}<span className="meta-sub">{ms.state}</span></> : drones.length ? `${drones.length} drones` : 'No drones yet'}
+            </span>
+          </div>
+          <div className="readout">
+            <span className="ro-label">Sim time</span>
+            <span className="key-figure sim-time" aria-label="Sim time" data-essential>{simT != null ? fmtT(simT) : '–:––'}</span>
+          </div>
+          {cov != null && (
+            <div className="readout">
+              <span className="ro-label">Coverage</span>
+              <span className="key-figure coverage" aria-label="Coverage" data-essential>{(cov * 100).toFixed(0)}<small>%</small></span>
+            </div>
+          )}
+          {drones.length > 0 && (
+            <div className="readout">
+              <span className="ro-label">Airborne</span>
+              <span className="fleet">{airborne}<span className="muted"> / {drones.length}</span></span>
+            </div>
+          )}
+        </div>
+        <div className="top-right">
+          {replay ? <span className="tag replay">Replay · {replay.bag}{replay.rate !== 1 ? ` · ${replay.rate}×` : ''}</span> : null}
+          {paused && <span className="tag status-caution" role="status">❚❚ {replay ? 'Replay paused' : 'Simulation paused'}</span>}
+          {note && <span className="tag status-caution" role="status">{note}</span>}
+          <span className={`status status-${lk.cls}`} role="status" data-essential><span aria-hidden="true">{lk.icon}</span> {lk.word}</span>
+          <span className="hint"><kbd>?</kbd> keys · <kbd>P</kbd> presenter</span>
+        </div>
       </header>
       <CriticalBanner alert={banner} onAck={() => banner && setAckId(banner.id)} />
       <section className="content">

@@ -2,7 +2,7 @@
  {
   "viewport": "1920x1080",
   "theme": "dark",
-  "file": "~/dev/swarmsim/docs/screenshots/phase2/dashboard_1920x1080_dark.png",
+  "file": "docs/screenshots/phase2/dashboard_1920x1080_dark.png",
   "layout": {
    "scrolls": false,
    "min_font_weight": 400,
@@ -36,7 +36,7 @@
  {
   "viewport": "1920x1080",
   "theme": "light",
-  "file": "~/dev/swarmsim/docs/screenshots/phase2/dashboard_1920x1080_light.png",
+  "file": "docs/screenshots/phase2/dashboard_1920x1080_light.png",
   "layout": {
    "scrolls": false,
    "min_font_weight": 400,
@@ -70,7 +70,7 @@
  {
   "viewport": "1280x720",
   "theme": "dark",
-  "file": "~/dev/swarmsim/docs/screenshots/phase2/dashboard_1280x720_dark.png",
+  "file": "docs/screenshots/phase2/dashboard_1280x720_dark.png",
   "layout": {
    "scrolls": false,
    "min_font_weight": 400,
@@ -104,7 +104,7 @@
  {
   "viewport": "1280x720",
   "theme": "light",
-  "file": "~/dev/swarmsim/docs/screenshots/phase2/dashboard_1280x720_light.png",
+  "file": "docs/screenshots/phase2/dashboard_1280x720_light.png",
   "layout": {
    "scrolls": false,
    "min_font_weight": 400,

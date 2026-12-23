@@ -14,7 +14,7 @@ same UI shows a live run and a replay of a recorded one.
 | Checks | `cd dashboard && npm run typecheck && npm run lint && npm run verify` (needs `tools/replay.sh BAG --paused`) |
 
 Demos use the production build only (`npm run build`; the launch scripts refuse to start without
-one). Fonts (Inter, @fontsource) and icons (Unicode glyphs) are self-hosted; nothing is loaded from
+one). Fonts (Inter for text, IBM Plex Mono for figures and times, both @fontsource) and icons (Unicode glyphs) are self-hosted; nothing is loaded from
 the internet except Mapbox tiles when a token is set.
 
 ## Screen

@@ -35,6 +35,7 @@ export function CriticalBanner({ alert, onAck }: { alert: Alert | null; onAck: (
   if (!alert) return null;
   return (
     <div className="banner" role="alert" data-essential>
+      <span className="banner-kicker">Critical</span>
       <span className="banner-icon" aria-hidden="true">■</span>
       <span className="banner-text">{alert.text}</span>
       <button className="btn banner-ack" onClick={onAck}>Acknowledge (Enter)</button>
@@ -49,15 +50,17 @@ export function Timeline({ alerts, simT, replay, onSeek, onToggle }: {
   onSeek: (pos: number) => void; onToggle: () => void;
 }) {
   let marks: { x: number; sev: Severity; text: string; key: string }[] = [];
-  let head = 0, left = '', right = '';
+  let head = 0, left = '', right = '', span = 0;
+  const tick = 60;                // one hairline per minute
   if (replay) {
     const dur = Math.max(1, replay.dur);
     marks = replay.marks.filter((m) => m.severity !== 'info').map((m, i) => ({ x: m.pos / dur, sev: m.severity, text: m.text, key: `r${i}` }));
     head = replay.pos / dur;
+    span = dur;
     left = fmtT(replay.pos);
     right = fmtT(replay.dur);
   } else if (simT != null) {
-    const span = Math.max(60, simT);
+    span = Math.max(60, simT);
     marks = alerts.filter((a) => a.severity !== 'info').map((a) => ({ x: a.t / span, sev: a.severity, text: a.text, key: `a${a.id}` }));
     head = simT / span;
     left = `Sim time ${fmtT(simT)}`;
@@ -72,6 +75,8 @@ export function Timeline({ alerts, simT, replay, onSeek, onToggle }: {
       )}
       <span className="tl-label">{replay ? `Replay ${left}` : left || 'Timeline: waiting for telemetry'}</span>
       <div className="tl-track">
+        {span > 0 && <span className="tl-ticks" aria-hidden="true" style={{ ['--tick' as string]: `${Math.min(100, (tick / span) * 100)}%` }} />}
+        {span > 0 && <span className="tl-fill" aria-hidden="true" style={{ width: `${Math.min(100, Math.max(0, head * 100))}%` }} />}
         {marks.map((m) => (
           <span key={m.key} className={`tl-mark tl-${m.sev}`} style={{ left: `${Math.min(100, Math.max(0, m.x * 100))}%` }} title={m.text}>
             {SEV_ICON[m.sev]}

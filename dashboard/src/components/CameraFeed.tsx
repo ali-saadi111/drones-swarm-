@@ -24,7 +24,7 @@ export default function CameraFeed({ cameras, camTopics, k, simT, paused, link }
   const stalled = state?.cls === 'caution';
   return (
     <section className="camera" aria-label={`Camera, drone ${k}`} data-essential data-state={state?.cls ?? 'live'}>
-      <h2 className="panel-title">Camera</h2>
+      <h2 className="panel-title">Camera <span className="muted">drone {k}</span></h2>
       <div className={`camera-frame${!cam || !has ? ' empty' : ''}`}>
         {cam && has && (
           // eslint-disable-next-line @next/next/no-img-element -- a blob: URL updated 2x/s, not a static asset
