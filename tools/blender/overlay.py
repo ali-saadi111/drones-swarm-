@@ -93,9 +93,9 @@ class Overlay:
     def trail(self, c, f, k, t0, t, w=5):
         T = self.F.T; t1 = min(t, T.d[k]['t_land']); t0 = max(t0, T.d[k]['t_on'])
         if t1 - t0 < 0.3: return
-        P, z = self.px(f, T.pos(k, np.linspace(t0, t1, 90)))
-        for a in range(0, 87, 3):
-            if np.all(z[a:a + 4] > 1): c.drawPath(poly(P[a:a + 4], False), paint(PALETTE[k], 0.25 + 0.75 * (a / 87) ** 1.3, w))
+        P, z = self.px(f, T.pos(k, np.linspace(t0, t1, 91)))
+        for a in range(0, 90, 3):
+            if np.all(z[a:a + 4] > 1): c.drawPath(poly(P[a:a + 4], False), paint(PALETTE[k], 0.25 + 0.75 * (a / 90) ** 1.3, w))
 
     def labels(self, c, f, t, drones, sub=None, near=False):
         tags = []
@@ -110,9 +110,12 @@ class Overlay:
                     if abs(a[1] - b[1]) < 124 and abs(a[3] - b[3]) < 44:
                         d = (44 - abs(a[3] - b[3])) / 2; s = 1 if b[3] >= a[3] else -1; a[3] -= s * d; b[3] += s * d
         for k, x, y, ty in tags:
-            s = sub(k) if sub else ''; h = PALETTE[k]; w = 40 + (width(s, 21, 'bold') + 20 if s else 0); x0 = x - 20
+            s = sub(k) if sub else ''; h = PALETTE[k]; w = 40 + (width(s, 21, 'bold') + 20 if s else 0); x0 = min(max(x - 20, 8), W - 8 - w)
+            top = 150 if x0 + w > W - 400 else 30 - SLANT * w         # stay on screen and clear of the mission clock
+            if ty < top: ty = max(top, y + 52) if y > top - 58 else top
             if not near: c.drawCircle(x, y, 7, paint(h, 1, 2.5))
-            c.drawPath(poly([(x, y - 9 if not near else ty + 60), (x, ty + 17)], False), paint(h, 0.9, 2))
+            ends = (ty + 60, ty + 17) if near else (y + 9, ty - 17) if ty > y else (y - 9, ty + 17)
+            c.drawPath(poly([(x, ends[0]), (x, ends[1])], False), paint(h, 0.9, 2))
             box = [(x0, ty - 17), (x0 + w, ty - 17 + SLANT * w), (x0 + w, ty + 19 + SLANT * w), (x0, ty + 19)]
             c.drawPath(poly(box), paint(INK, 0.92)); c.drawPath(poly([box[0], (x0 + 40, ty - 17 + SLANT * 40), (x0 + 40, ty + 19 + SLANT * 40), box[3]]), paint(h))
             c.save(); c.rotate(math.degrees(math.atan(SLANT)), x0, ty); text(c, str(k), x0 + 20 - width(str(k), 32, 'black-condensed') / 2, ty + 12, 32, 'black-condensed', INK)
