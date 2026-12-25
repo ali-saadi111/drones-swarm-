@@ -298,6 +298,10 @@ export function useTelemetry(uiHz = 4) {
           const obj = JSON.parse(decodeString(data));
           if (topic === T_TELEM) {
             const msg = obj as Omit<Frame, 'receivedAt'>;
+            // a message that arrives after a newer one would jerk every marker back (the signature
+            // recording has 103, up to ~2 s late); a bigger step back is a restarted simulator
+            const back = latest.current ? latest.current.t - msg.t : 0;
+            if (back > 0 && back < 10) return;
             const now = performance.now();
             latest.current = { ...msg, receivedAt: now };
             if (t0.current == null) { t0.current = msg.t; setStartT(msg.t); }

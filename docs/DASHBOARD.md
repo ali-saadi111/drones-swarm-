@@ -12,37 +12,42 @@ same UI shows a live run and a replay of a recorded one.
 | Replay a recorded run (no simulator) | `tools/replay.sh logs/swarm/<run>/bag [--rate 2] [--paused]` |
 | Projector check | http://localhost:3000/calibrate, then `docs/PROJECTOR_CHECK.md` |
 | Checks | `cd dashboard && npm run typecheck && npm run lint && npm run verify` (needs `tools/replay.sh BAG --paused`) |
+| UI work without ROS or the simulator | `cd dashboard && npm run replay` plays the demo bag to the dashboard (`git lfs pull` first) |
 
 Demos use the production build only (`npm run build`; the launch scripts refuse to start without
-one). Fonts (Inter for text, IBM Plex Mono for figures and times, both @fontsource) and icons (Unicode glyphs) are self-hosted; nothing is loaded from
+one). The font (Archivo, variable width and weight, @fontsource) and the drone pictures
+(`tools/blender/`, our own model) are self-hosted; nothing is loaded from
 the internet except Mapbox tiles when a token is set.
 
 ## Screen
-- **Top bar**: mission type and state, sim time, coverage (key figures), Replay / Sim paused tags,
-  link state.
-- **Map (2D)** — fallback basemap (the world's own aerial photo + buildings, labelled "Fallback
-  map") unless `dashboard/.env.local` has `NEXT_PUBLIC_MAPBOX_TOKEN`. Drawn on canvas, every
+Look (D-047): flat blocks of sky blue, near black, white and deep blue that meet on slanted edges,
+heavy condensed headlines, black-and-white drone renders on gradient cards. One look, no light /
+dark switch.
+- **Header** (sky blue): the views and panels as links (each also has its key), link or replay
+  state, pause / resume.
+- **Story block** (white, over the map): mission state as the headline, one sentence on what the
+  swarm is doing, sim time, coverage, airborne.
+- **Map (2D)** — the simulated world's own aerial photo + buildings (labelled as such; a plain grid without
+  a generated world) unless `dashboard/.env.local` has `NEXT_PUBLIC_MAPBOX_TOKEN`. Drawn on canvas, every
   frame, positions interpolated between the 4 Hz telemetry samples: map cells coloured by height,
-  photo footprints, per-drone survey partitions (dashed outline in the drone's colour + number,
+  photo footprints, per-drone survey partitions (dashed outline in the drone's colour, number at the foot,
   redrawn when lanes are re-allocated), survey area, planned paths (cased, through the remaining
-  lanes), trails (120 s, cased), fixed-size numbered markers with a heading tick and altitude tag,
+  lanes), trails (120 s, cased), fixed-size quadcopter markers (number, nose, altitude tag) turned to the heading,
   wind indicator (arrow points where the wind blows to; text says where it comes from), height
   legend, scale bar, data credits.
 - **3D view (M)** — three.js, antialias on, DPR ≤ 2, dark neutral background, 20 m ground grid,
   merged map as points coloured by height (point size = map cell × the +/− scale), drones as
-  fixed-size numbered sprites with a stem to the ground, trails, survey area. Drag to orbit.
-- **Telemetry cards** — altitude, speed, battery (model), mode and arming, GPS fix / satellites /
-  accuracy, attitude, health (PX4 faults and injected failures), status word with icon, autonomy
-  state. Click or 1–9 selects.
-- **Camera** — selected drone's JPEG (320 px, 2 Hz), aspect kept, never shown larger than 2× its
-  pixels, drone number + sim time of the frame on it. States: *Offline*, *No signal* (the drone has
-  no camera topic, dashed), *Waiting for the first frame*, *Paused*, *Stalled* (no frame for 3 s of
-  sim time while the sim runs, dimmed, ▲).
+  fixed-size quadcopter sprites with a stem to the ground, trails, survey area. Drag to orbit.
+- **Drone cards** — picture, name, what it is doing, height, speed, battery (figure and bar in the
+  drone's colour), status word with icon; red edge when critical. Click or 1–9 selects.
+- **Selected drone** — its camera (JPEG, 320 px, 2 Hz, never more than 2× its pixels, sim time on
+  it; states *Offline*, *No signal*, *Waiting for the first frame*, *Paused*, *Stalled*), then mode
+  and tilt, GPS fix / satellites / accuracy, attitude, PX4 faults and injected failures.
 - **Events** — newest first, with severity word and icon: drone status changes, autonomy state
   changes, lane done / re-allocated, environment injections, sim paused / resumed, mission
-  commands. Critical ones also raise the full-width **banner** (≥ 12 s or until Enter).
+  commands. Critical ones also raise the red **banner** across the foot of the map (≥ 12 s or until Enter).
 - **Timeline** — warning/critical markers along sim time (live) or along the bag (replay, with
-  play/pause and a scrubber).
+  a scrubber; play/pause is in the header).
 - **Mission panel (N)** — draw a survey area (two corners, lanes north–south, sides 40–600 m) or
   formation waypoints on the map, height, pick drones, *Assign and start* (only while the drones
   wait in standby), *Pause* (flying drones hold position), *Resume*, *Abort…* (confirm; drones
@@ -54,12 +59,12 @@ the internet except Mapbox tiles when a token is set.
 - **Debrief (D)** — six figures: coverage, flight time, drones landed, closest pair, photos,
   critical events (+ re-allocations). Opens by itself once when every drone has landed or failed.
 - **Presenter mode (P)** — full screen, cursor hidden after 3 s still, no scrollbars, all text
-  ≥ 20 px at 1080p (scaled with the window height), key figures ≥ 48 px, 4 % safe area, secondary
-  card rows hidden, nothing animates. **/calibrate** + `docs/PROJECTOR_CHECK.md` for the room.
+  ≥ 20 px at 1080p (scaled with the window height), key figures ≥ 48 px, 4 % safe area, the selected
+  drone's detail rows hidden, nothing animates. **/calibrate** + `docs/PROJECTOR_CHECK.md` for the room.
 - Every panel has its own loading / empty / stale / offline wording (checked by `npm run verify`).
 
 ## Keys
-1–9 select drone · F follow camera · M 2D/3D · Space pause/resume · P presenter · T theme ·
+1–9 select drone · F follow camera · M 2D/3D · Space pause/resume · P presenter ·
 +/− size (saved) · N mission · S scenario · C checklist · D debrief · Enter acknowledge · ? help ·
 Esc close. Ignored while typing in a field. Space is handled before the browser: it never scrolls
 the page or presses a focused button.

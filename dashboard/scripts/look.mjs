@@ -9,7 +9,6 @@ const p = await b.newPage({ viewport: { width: w, height: h } });
 p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text()); });
 p.on('pageerror', (e) => console.log('page error:', e.message));
 await p.goto('http://localhost:3000' + opt('--url', '/'));
-if (opt('--theme')) await p.evaluate((t) => { localStorage.setItem('dash.theme', t); }, opt('--theme')).then(() => p.reload());
 await p.waitForTimeout(3000);
 const seek = opt('--seek');
 if (seek) {

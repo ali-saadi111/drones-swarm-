@@ -6,6 +6,7 @@
   "scripts": {
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 3000",
+    "replay": "node scripts/replay_bridge.mjs",
     "typecheck": "tsc --noEmit",
     "shots": "node scripts/shots.mjs",
     "fps": "node scripts/fps.mjs",
@@ -14,6 +15,7 @@
     "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/inter": "^5.3.1",
     "@foxglove/ws-protocol": "^0.8.0",
@@ -25,6 +27,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@mcap/core": "^2.4.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

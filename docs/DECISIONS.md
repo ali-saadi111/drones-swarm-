@@ -564,3 +564,16 @@ agents' logs keep `state A -> B` for the tools. A dashboard opened or seeked mid
 heights (drone 6, official run 1: climbs 45 → 85 m to return, then descends at about 1.4 m/s, 60 s). Shortening it would need a smaller area, a lower
 altitude or faster descent: a change to what is shown, so it is left for the owner to decide.
 
+## D-047 Dashboard look rebuilt from zero (2026-12-25)
+The owner asked for a new UI that matches a reference they sent (flat colour blocks, slanted edges,
+heavy condensed headlines, black-and-white cutouts), with drone icons. Only the visual language is
+taken; the name, pictures, icons and copy are ours. Data, keys, panels and checks stay.
+- Dropped: the light theme (T). The look mixes light and dark blocks, so it has one version.
+- GPS, attitude and health moved from every card to the selected drone's panel. A failure still
+  shows on its card (status word, red edge) and in the banner.
+- Colour blocks run to the screen edge; the 4 % projector safe area applies to text, in presenter
+  mode only.
+- Telemetry that arrives after a newer message is dropped (the signature recording has 103 such
+  messages, up to about 2 s late; they made markers jump back).
+- `dashboard/scripts/replay_bridge.mjs` stands in for ROS + foxglove_bridge when working on the UI.
+  It does not replace a check against the real bridge.

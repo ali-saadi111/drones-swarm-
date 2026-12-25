@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { EnvState, Frame, MapPreview, Track, TrailPt } from '@/lib/telemetry';
 import { interpolate, mPerDegLat, mPerDegLon, RAD } from '@/lib/telemetry';
 import { droneColor, droneInk, heightColor, HEIGHT_STOPS, staleOpacity } from '@/lib/design';
+import { drawQuad, roundRect } from '@/lib/quad';
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || '';
 
@@ -30,13 +31,13 @@ type Props = {
   latest: MutableRefObject<Frame | null>;
   tracks: MutableRefObject<Map<number, Track>>;
   trails: MutableRefObject<Map<number, TrailPt[]>>;
-  theme: 'dark' | 'light';
   preview: MutableRefObject<MapPreview | null>;
   selected: number | null;
   follow: boolean;
   heightMaxM: number;
   env: EnvState | null;
   presenter: boolean;
+  frozen: boolean;                 // simulation or replay paused: positions are held, not stale
   edit: EditMode;
 };
 
@@ -82,7 +83,7 @@ export function partitions(mp: MapPreview): [number, [number, number][]][] {
 }
 
 export default function MapView(p: Props) {
-  const { latest, tracks, trails, theme, preview, selected, follow, heightMaxM, env, presenter, edit } = p;
+  const { latest, tracks, trails, preview, selected, follow, heightMaxM, env, presenter, frozen, edit } = p;
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const mapDiv = useRef<HTMLDivElement>(null);
@@ -92,8 +93,8 @@ export default function MapView(p: Props) {
   const [mapboxFailed, setMapboxFailed] = useState(false);
   const fallback = !TOKEN || mapboxFailed;
   const [basemap, setBasemap] = useState<Basemap | null>(null);
-  const live = useRef({ selected, follow, heightMaxM, presenter, edit });
-  useEffect(() => { live.current = { selected, follow, heightMaxM, presenter, edit }; }, [selected, follow, heightMaxM, presenter, edit]);
+  const live = useRef({ selected, follow, heightMaxM, presenter, frozen, edit });
+  useEffect(() => { live.current = { selected, follow, heightMaxM, presenter, frozen, edit }; }, [selected, follow, heightMaxM, presenter, frozen, edit]);
 
   // The simulated world's basemap + anchor (absent on PX4's flat worlds).
   useEffect(() => {
@@ -165,8 +166,9 @@ export default function MapView(p: Props) {
         winStart = now;
       }
       const L = live.current;
+      const topPx = parseFloat(getComputedStyle(wrap.current!).getPropertyValue('--fit-top')) * parseFloat(getComputedStyle(document.documentElement).fontSize) || 0;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const W = cv.clientWidth, H = cv.clientHeight;
+      const W = cv.clientWidth, H = cv.clientHeight, cy = (H + topPx) / 2, free = H - topPx;   // map centre and height below the chips
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
         cv.width = Math.round(W * dpr);
         cv.height = Math.round(H * dpr);
@@ -186,7 +188,7 @@ export default function MapView(p: Props) {
       for (const d of frame?.drones ?? []) {
         const q = interpolate(tracks.current.get(d.id), now);
         if (!q) continue;
-        const age = d.age_s == null ? null : d.age_s + (now - (frame?.receivedAt ?? now)) / 1000;
+        const age = d.age_s == null ? null : d.age_s + (L.frozen ? 0 : (now - (frame?.receivedAt ?? now)) / 1000);
         pts.push({ id: d.id, ...q, age, alt: d.alt_m ?? null, hdg: d.heading_deg ?? null });
       }
 
@@ -201,7 +203,7 @@ export default function MapView(p: Props) {
         const sel = pts.find((q) => q.id === L.selected);
         if (L.follow && sel) {
           // follow camera: the selected drone in the middle, ~160 m of map across the height
-          const target = { lat0: sel.lat, lon0: sel.lon, mPerPx: 160 / H };
+          const target = { lat0: sel.lat, lon0: sel.lon, mPerPx: 160 / free };
           view = view ? { lat0: view.lat0 + (target.lat0 - view.lat0) * 0.15, lon0: view.lon0 + (target.lon0 - view.lon0) * 0.15,
             mPerPx: view.mPerPx + (target.mPerPx - view.mPerPx) * 0.08 } : target;
         } else if (pts.length || mp?.area) {
@@ -212,19 +214,19 @@ export default function MapView(p: Props) {
           const lat0 = (Math.min(...la) + Math.max(...la)) / 2, lon0 = (Math.min(...lo) + Math.max(...lo)) / 2;
           const kLat = mPerDegLat(lat0 * RAD), kLon = mPerDegLon(lat0 * RAD);
           let span = basemap ? 120 : 40;
-          span = Math.max(span, (Math.max(...la) - Math.min(...la)) * kLat * 1.25 + 30, ((Math.max(...lo) - Math.min(...lo)) * kLon * 1.25 + 30) * (H / W));
-          const target = { lat0, lon0, mPerPx: span / H };
+          span = Math.max(span, (Math.max(...la) - Math.min(...la)) * kLat * 1.25 + 30, ((Math.max(...lo) - Math.min(...lo)) * kLon * 1.25 + 30) * (free / W));
+          const target = { lat0, lon0, mPerPx: span / free };
           view = view ? { lat0: view.lat0 + (target.lat0 - view.lat0) * 0.05, lon0: view.lon0 + (target.lon0 - view.lon0) * 0.05,
             mPerPx: view.mPerPx + (target.mPerPx - view.mPerPx) * 0.05 } : target;
         }
         const v = view ?? (basemap ? { lat0: basemap.anchor.lat, lon0: basemap.anchor.lon, mPerPx: 2 } : { lat0: 0, lon0: 0, mPerPx: 0.1 });
         const kLat = mPerDegLat(v.lat0 * RAD), kLon = mPerDegLon(v.lat0 * RAD);
-        project = (lat, lon) => [W / 2 + ((lon - v.lon0) * kLon) / v.mPerPx, H / 2 - ((lat - v.lat0) * kLat) / v.mPerPx];
-        unproject.current = (x, y) => [v.lat0 - ((y - H / 2) * v.mPerPx) / kLat, v.lon0 + ((x - W / 2) * v.mPerPx) / kLon];
+        project = (lat, lon) => [W / 2 + ((lon - v.lon0) * kLon) / v.mPerPx, cy - ((lat - v.lat0) * kLat) / v.mPerPx];
+        unproject.current = (x, y) => [v.lat0 - ((y - cy) * v.mPerPx) / kLat, v.lon0 + ((x - W / 2) * v.mPerPx) / kLon];
         drawScale = drawGrid(ctx, W, H, v.mPerPx, root, fs, tfs, basemap ? () => {
           const [ax, ay] = project(basemap.anchor.lat, basemap.anchor.lon);
           const s = basemap.size_m / v.mPerPx;
-          ctx.globalAlpha = theme === 'dark' ? 0.82 : 1;
+          ctx.globalAlpha = 0.82;
           ctx.drawImage(basemap.img, ax - s / 2, ay - s / 2, s, s);
           ctx.globalAlpha = 1;
         } : null);
@@ -247,6 +249,7 @@ export default function MapView(p: Props) {
         ctx.setLineDash([]);
       };
 
+      const laneChips: [number, number, number][] = [];
       if (mp) {
         const kLa = mPerDegLat(mp.reference.lat * RAD), kLo = mPerDegLon(mp.reference.lat * RAD);
         const en = (e: number, n: number) => project(mp.reference.lat + n / kLa, mp.reference.lon + e / kLo);
@@ -278,8 +281,8 @@ export default function MapView(p: Props) {
         for (const [k, corners] of partitions(mp)) {
           const path = [...corners, corners[0]].map(([e, n]) => en(e, n));
           casedLine(path, droneColor(k), 0.18 * fs, [0.9 * fs, 0.35 * fs]);
-          const cx = path.slice(0, 4).reduce((s, q) => s + q[0], 0) / 4, cy = path.slice(0, 4).reduce((s, q) => s + q[1], 0) / 4;
-          chip(ctx, cx, cy, String(k), droneColor(k), droneInk(k), tfs(0.95), fs);
+          const xs = path.map((q) => q[0]), ys = path.map((q) => q[1]);
+          laneChips.push([(Math.min(...xs) + Math.max(...xs)) / 2, Math.max(...ys), k]);
           stats.partitions++;
         }
         if (mp.area) {
@@ -334,6 +337,8 @@ export default function MapView(p: Props) {
         stats.trails++;
       }
 
+      for (const [x, y, k] of laneChips) chip(ctx, x, y, String(k), droneColor(k), droneInk(k), tfs(0.85), fs);
+
       // markers: fixed screen size whatever the zoom
       const r = 1.05 * fs;
       ctx.textAlign = 'center';
@@ -341,37 +346,21 @@ export default function MapView(p: Props) {
       for (const q of pts) {
         const [x, y] = project(q.lat, q.lon);
         ctx.globalAlpha = staleOpacity(q.age);
-        if (q.hdg != null) {
-          const a = (q.hdg * Math.PI) / 180;
-          ctx.strokeStyle = '#000';
-          ctx.lineWidth = 0.42 * fs;
+        if (q.id === L.selected) {
           ctx.beginPath();
-          ctx.moveTo(x + Math.sin(a) * r, y - Math.cos(a) * r);
-          ctx.lineTo(x + Math.sin(a) * r * 1.75, y - Math.cos(a) * r * 1.75);
-          ctx.stroke();
-          ctx.strokeStyle = droneColor(q.id);
+          ctx.arc(x, y, r * 1.85, 0, Math.PI * 2);
+          ctx.strokeStyle = cssVar(root, '--accent');
           ctx.lineWidth = 0.22 * fs;
           ctx.stroke();
         }
-        if (q.id === L.selected) {
-          ctx.beginPath();
-          ctx.arc(x, y, r + 0.55 * fs, 0, Math.PI * 2);
-          ctx.strokeStyle = cssVar(root, '--accent');
-          ctx.lineWidth = 0.2 * fs;
-          ctx.stroke();
-        }
-        ctx.beginPath(); ctx.arc(x, y, r + 0.2 * fs, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
-        ctx.beginPath(); ctx.arc(x, y, r + 0.08 * fs, 0, Math.PI * 2); ctx.fillStyle = '#000000'; ctx.fill();
-        ctx.beginPath(); ctx.arc(x, y, r - 0.04 * fs, 0, Math.PI * 2); ctx.fillStyle = droneColor(q.id); ctx.fill();
-        ctx.fillStyle = droneInk(q.id);
-        ctx.font = `600 ${tfs(1.05)}px Inter, system-ui, sans-serif`;
-        ctx.fillText(String(q.id), x, y + 0.05 * fs);
+        drawQuad(ctx, x, y, r * 1.35, q.hdg, droneColor(q.id), droneInk(q.id), String(q.id), tfs(0.95));
         if (q.alt != null && Math.abs(q.alt) >= 1) {   // none on the ground: landed drones sit close together
           const label = `${Math.abs(q.alt) < 0.5 ? 0 : q.alt.toFixed(0)} m`;
-          ctx.font = `500 ${tfs(0.8)}px Inter, system-ui, sans-serif`;
+          const r2 = r * 0.7;
+          ctx.font = `500 ${tfs(0.8)}px 'Archivo Variable', Arial, sans-serif`;
           const tw = ctx.measureText(label).width + 0.6 * fs;
           const th = Math.max(1.24 * fs, tfs(0.8) * 1.3);
-          const ty = y + r + 0.35 * fs + th / 2;
+          const ty = y + r2 + r * 1.35 + th / 2;
           ctx.fillStyle = cssVar(root, '--map-tag-bg');
           roundRect(ctx, x - tw / 2, ty - th / 2, tw, th, 0.3 * fs);
           ctx.fill();
@@ -384,7 +373,7 @@ export default function MapView(p: Props) {
       }
       if (!pts.length) {
         ctx.fillStyle = cssVar(root, '--text-muted');
-        ctx.font = `500 ${tfs(1.1)}px Inter, system-ui, sans-serif`;
+        ctx.font = `500 ${tfs(1.1)}px 'Archivo Variable', Arial, sans-serif`;
         ctx.fillText(frame ? 'No drone has a position yet…' : 'Waiting for drone positions…', W / 2, H / 2);
       }
       ctx.globalAlpha = 1; ctx.setLineDash([]);
@@ -393,7 +382,7 @@ export default function MapView(p: Props) {
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [latest, tracks, trails, fallback, mapboxReady, theme, basemap, preview]);
+  }, [latest, tracks, trails, fallback, mapboxReady, basemap, preview]);
 
   const onClick = (e: React.MouseEvent) => {
     const ed = live.current.edit, mp = preview.current;
@@ -413,8 +402,7 @@ export default function MapView(p: Props) {
       <div className="map-tl">
         {fallback && (
           <div className="map-badge" role="status">
-            <span aria-hidden="true">◇</span>{' '}
-            {basemap ? `Fallback map (no Mapbox token): simulated world "${basemap.name}"` : 'Fallback map (no Mapbox token): local grid in metres'}
+                        {basemap ? `Simulated world "${basemap.name}"` : 'Local grid, metres from take-off'}
           </div>
         )}
         <MapInfo preview={preview} />
@@ -460,7 +448,7 @@ function MapInfo({ preview }: { preview: MutableRefObject<MapPreview | null> }) 
 }
 
 function chip(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, bg: string, ink: string, px: number, fs: number) {
-  ctx.font = `700 ${px}px Inter, system-ui, sans-serif`;
+  ctx.font = `700 ${px}px 'Archivo Variable', Arial, sans-serif`;
   const w = Math.max(px * 1.6, ctx.measureText(text).width + 0.8 * fs);
   const h = px * 1.6;
   ctx.fillStyle = '#000000';
@@ -473,16 +461,6 @@ function chip(ctx: CanvasRenderingContext2D, x: number, y: number, text: string,
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y + 1);
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, W: number, H: number, mPerPx: number, root: Element, fs: number,
@@ -505,14 +483,14 @@ function drawGrid(ctx: CanvasRenderingContext2D, W: number, H: number, mPerPx: n
   // scale bar and north arrow, on backing chips so they read over imagery and map cells
   return () => {
   const lfs = tfs(0.85);
-  const x0 = 1.2 * fs, y0 = H - 1.4 * fs;
-  ctx.font = `500 ${lfs}px Inter, system-ui, sans-serif`;
+  const x0 = 0.04 * window.innerWidth + 0.6 * fs, y0 = H - 1.4 * fs;
+  ctx.font = `500 ${lfs}px 'Archivo Variable', Arial, sans-serif`;
   const label = `${step >= 1 ? step : step.toFixed(1)} m`;
   const lw = ctx.measureText(label).width;
   ctx.fillStyle = cssVar(root, '--map-tag-bg');
   roundRect(ctx, x0 - 0.6 * fs, y0 - lfs - 0.5 * fs, px + lw + 1.8 * fs, lfs + 1.1 * fs, 0.3 * fs);
   ctx.fill();
-  roundRect(ctx, W - 2.6 * fs, 0.5 * fs, 2.0 * fs, 1.6 * fs + lfs, 0.3 * fs);
+  roundRect(ctx, W - 2.6 * fs, 3.9 * fs, 2.0 * fs, 1.6 * fs + lfs, 0.3 * fs);
   ctx.fill();
   ctx.strokeStyle = cssVar(root, '--text');
   ctx.lineWidth = 2;
@@ -523,7 +501,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, W: number, H: number, mPerPx: n
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(label, x0 + px + 0.5 * fs, y0);
-  const nx = W - 1.6 * fs, ny = 1.5 * fs;
+  const nx = W - 1.6 * fs, ny = 4.9 * fs;
   ctx.beginPath();
   ctx.moveTo(nx, ny - 0.7 * fs); ctx.lineTo(nx + 0.45 * fs, ny + 0.3 * fs); ctx.lineTo(nx - 0.45 * fs, ny + 0.3 * fs);
   ctx.closePath();

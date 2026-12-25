@@ -1,7 +1,7 @@
 'use client';
 // /calibrate: what to look at on the projector before a demo (docs/PROJECTOR_CHECK.md). Safe-area
 // frame, grey steps, the six drone colours and three status colours, the presenter text sizes,
-// a 1 px sharpness pattern, and the resolution the browser reports. T switches theme here too.
+// a 1 px sharpness pattern, and the resolution the browser reports.
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { DRONE_COLORS, DRONE_INK, HEIGHT_STOPS } from '@/lib/design';
@@ -13,11 +13,7 @@ export default function Calibrate() {
     upd();
     window.addEventListener('resize', upd);
     const key = (e: KeyboardEvent) => {
-      if (e.key === 't' || e.key === 'T') {
-        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-        document.documentElement.dataset.theme = next;
-        localStorage.setItem('dash.theme', next);
-      } else if (e.key === 'f' || e.key === 'F') document.documentElement.requestFullscreen?.().catch(() => undefined);
+      if (e.key === 'f' || e.key === 'F') document.documentElement.requestFullscreen?.().catch(() => undefined);
     };
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('resize', upd); window.removeEventListener('keydown', key); };
@@ -28,7 +24,7 @@ export default function Calibrate() {
       <header className="cal-head">
         <h1>Projector check</h1>
         <span className="muted">{res}</span>
-        <span className="muted">T theme · F full screen · <Link href="/">back to the dashboard</Link></span>
+        <span className="muted">F full screen · <Link href="/">back to the dashboard</Link></span>
       </header>
       <section className="cal-grid">
         <div>
@@ -39,7 +35,7 @@ export default function Calibrate() {
               return <span key={i} style={{ background: `rgb(${v},${v},${v})`, color: i < 6 ? '#fff' : '#000' }}>{i * 10}</span>;
             })}
           </div>
-          <p>All 11 must look different. Darkest merge: switch to the light theme (T). Brightest merge: lower projector brightness / contrast.</p>
+          <p>All 11 must look different. Darkest merge: raise projector brightness. Brightest merge: lower projector brightness / contrast.</p>
         </div>
         <div>
           <h2>2 · Drone colours</h2>

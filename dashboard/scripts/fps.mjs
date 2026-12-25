@@ -8,7 +8,7 @@ const url = process.argv[3] ?? 'http://localhost:3000/';
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 await page.goto(url, { waitUntil: 'networkidle' });
-await page.waitForSelector('.card', { timeout: 30000 });
+await page.waitForSelector('.dcard', { timeout: 30000 });
 await page.waitForTimeout(3000);
 await page.evaluate(() => { window.__dashFrameTimes = []; });
 await page.waitForTimeout(S * 1000);
@@ -17,7 +17,7 @@ const r = await page.evaluate(() => {
   const mean = t.reduce((s, x) => s + x, 0) / t.length;
   return { frames: t.length, fps_mean: +(1000 / mean).toFixed(1), frame_ms_p50: +t[Math.floor(t.length * 0.5)].toFixed(1),
     frame_ms_p95: +t[Math.floor(t.length * 0.95)].toFixed(1), frame_ms_max: +t[t.length - 1].toFixed(1),
-    cards: document.querySelectorAll('.card').length };
+    cards: document.querySelectorAll('.dcard').length };
 });
 const ua = await page.evaluate(() => navigator.userAgent);
 await browser.close();
