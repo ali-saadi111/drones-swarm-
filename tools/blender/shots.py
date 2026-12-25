@@ -44,7 +44,7 @@ class Film:
         for name, sec, t0, t1, cam in (
                 ('establish', 5.5, 20.0, 26.0, establish), ('pads', 6.0, 27.2, 33.2, pads), ('climb', 4.5, 33.2, 47.0, climb),
                 ('fan', 7.0, 48.0, 88.0, fan), ('chase', 4.5, 76.0, 85.0, chase), ('survey', 6.5, 84.0, 103.5, survey),
-                ('battery', 6.0, 102.6, 108.6, battery), ('down', 5.0, 108.6, 158.6, down), ('takeover', 6.0, 166.0, 214.0, takeover),
+                ('battery', 6.0, 102.6, 108.6, battery), ('down', 5.0, 108.6, 158.6, down), ('takeover', 6.0, 180.0, 208.0, takeover),
                 ('home', 6.0, 297.0, 308.4, home), ('parked', 6.0, 308.4, 314.4, parked)):
             n = int(round(sec * FPS)); f0 = sum(s['n'] for s in self.shots)
             self.shots.append(dict(name=name, n=n, f0=f0, t0=t0, t1=t1, cam=cam, speed=(t1 - t0) / sec))
