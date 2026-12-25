@@ -1,16 +1,17 @@
 'use client';
-// The dashboard: map (or 3D view, M) on the left; telemetry cards, camera and event log on the
-// right; the mission timeline along the bottom. Overlays: scenario (S), mission (N), checklist (C),
+// The dashboard: header bar; mission story block over the map (or 3D view, M) on the left; the six
+// drone cards, events and the selected drone on the right; the timeline band along the bottom. Overlays: scenario (S), mission (N), checklist (C),
 // debrief (D), help (?). Presenter mode (P) is the same screen, full screen, with larger minimum
 // text and fewer details. Space pauses the simulation (Gazebo; PX4 lockstep holds, D-037) or the
 // replay.
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import TelemetryCard from '@/components/TelemetryCard';
+import DroneCard from '@/components/DroneCard';
+import DroneIcon from '@/components/DroneIcon';
+import Spotlight from '@/components/Spotlight';
 import ScenarioPanel from '@/components/ScenarioPanel';
 import MissionPanel from '@/components/MissionPanel';
 import Checklist from '@/components/Checklist';
-import CameraFeed from '@/components/CameraFeed';
 import { CriticalBanner, Debrief, debriefData, EventLog, fmtT, Help, Timeline } from '@/components/Panels';
 import type { EditMode } from '@/components/MapView';
 import { toEnu, useTelemetry, type Link } from '@/lib/telemetry';
@@ -22,11 +23,9 @@ const Scene3D = dynamic(() => import('@/components/Scene3D'), { ssr: false });
 
 const SCALE_MIN = 0.7, SCALE_MAX = 1.6, SCALE_STEP = 0.1;
 const BANNER_S = 12;            // critical banner: until acknowledged, at most this long (>= 8 s)
-const LINK_TEXT: Record<Link, { icon: string; word: string; cls: string }> = {
-  live: { icon: '●', word: 'Live', cls: 'ok' },
-  connecting: { icon: '◌', word: 'Connecting', cls: 'caution' },
-  offline: { icon: '■', word: 'Offline, retrying', cls: 'critical' },
-};
+const LINK_TEXT: Record<Link, string> = { live: 'Connected', connecting: 'Connecting', offline: 'Offline, retrying' };
+const COMPASS_WORD = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const NUM_WORD = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 type Overlay = null | 'scenario' | 'mission' | 'checklist' | 'debrief' | 'help';
 
 function isTyping(t: EventTarget | null) {
@@ -40,7 +39,6 @@ export default function Page() {
   const { frame, link, tracks, trails, latest, events, env, canInject, inject, mapPreview, preview, cameras, camTopics,
     camTick, sim, replay, alerts, publish, startT } = swarm;
   const [overlay, setOverlay] = useState<Overlay>(null);
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'));
   const [scale, setScale] = useState(() => (typeof document !== 'undefined' ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1 : 1));
   const [presenter, setPresenter] = useState(false);
   const [view, setView] = useState<'2d' | '3d'>('2d');
@@ -115,13 +113,6 @@ export default function Page() {
       }
       if (/^[1-9]$/.test(k)) { setSelected(parseInt(k, 10)); return; }
       switch (k.toLowerCase()) {
-        case 't': {
-          const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-          document.documentElement.dataset.theme = next;
-          localStorage.setItem('dash.theme', next);
-          setTheme(next);
-          break;
-        }
         case 'f': setFollow((f) => !f); break;
         case 'm': setView((v) => (v === '2d' ? '3d' : '2d')); break;
         case 'p': {
@@ -141,10 +132,8 @@ export default function Page() {
         case '?': case '/': setOverlay((o) => (o === 'help' ? null : 'help')); break;
         case 'escape': setOverlay(null); setEdit(null); break;
         case 'enter':
-          if (e.target === document.body || e.target === document.documentElement) {
-            const a = [...alerts].reverse().find((x) => x.severity === 'critical');
-            if (a) setAckId(a.id);
-          }
+          // also when a button still has the focus from a click: the banner comes first
+          if (banner) { e.preventDefault(); setAckId(banner.id); }
           break;
         case '+': case '=': applyScale(scale + SCALE_STEP); break;
         case '-': case '_': applyScale(scale - SCALE_STEP); break;
@@ -156,7 +145,7 @@ export default function Page() {
     window.addEventListener('keydown', onDown, true);
     window.addEventListener('keyup', onUp, true);
     return () => { window.removeEventListener('keydown', onDown, true); window.removeEventListener('keyup', onUp, true); };
-  }, [scale, applyScale, togglePause, alerts]);
+  }, [scale, applyScale, togglePause, banner]);
 
   // presenter: hide the cursor after 3 s without movement; leaving full screen leaves presenter mode
   useEffect(() => {
@@ -207,9 +196,6 @@ export default function Page() {
     }
   }, [preview, startT, simT, closestD, airborneT]);
 
-  // in a replay the link pill says Replay (with the bag and rate), not Live
-  const lk = link === 'live' && replay
-    ? { icon: '●', word: `Replay · ${replay.bag}${replay.rate !== 1 ? ` · ${replay.rate}×` : ''}`, cls: 'info' } : LINK_TEXT[link];
   const tNow = Math.max(now, frame?.receivedAt ?? 0);
   // while the sim or the replay is paused no data is expected: ages stay where they were
   const frozen = !!sim?.paused || (replay != null && !replay.playing);
@@ -229,67 +215,109 @@ export default function Page() {
   const cov = preview?.m.coverage?.covered;
   const airborne = drones.filter((d) => (d.alt_m ?? 0) > 3).length;
 
+  // the headline and sentence of the story block, from the mission state and the latest event
+  const doneN = Object.values(preview?.m.drones ?? {}).filter((x) => x.st === 'landed').length;
+  const failedN = Object.values(preview?.m.drones ?? {}).filter((x) => x.st === 'failed').length;
+  const kind = ms?.type === 'formation' ? 'Formation' : 'Survey';
+  let headline: React.ReactNode, sentence: string;
+  if (!drones.length) {
+    headline = link === 'live' ? <>Waiting for <span className="blue">drones</span></> : <>Not <span className="blue">connected</span></>;
+    sentence = link === 'live' ? (replay ? 'Replay: waiting for telemetry in the recording.' : 'Connected. Waiting for telemetry.')
+      : link === 'connecting' ? 'Connecting to the simulator.' : 'Simulator not reachable (start tools/swarm.sh --feed). Retrying every 2 s.';
+  } else {
+    const st = ms?.state;
+    headline = st === 'running' ? <>{kind} <span className="blue">running</span></>
+      : st === 'paused' ? <>{kind} <span className="blue">paused</span></>
+      : st === 'done' || (doneN + failedN === drones.length && airborneT != null) ? <>Mission <span className="blue">complete</span></>
+      : st === 'standby' ? <>Ready for <span className="blue">take-off</span></>
+      : <>{NUM_WORD[drones.length] ?? drones.length} drones <span className="blue">online</span></>;
+    const parts: string[] = [];
+    const active = drones.length - failedN;
+    const place = sim?.world ? sim.world.charAt(0).toUpperCase() + sim.world.slice(1) : null;
+    const word = NUM_WORD[active] ?? String(active);
+    const many = active === 1 ? 'drone is' : 'drones are';
+    parts.push(st === 'running' ? `${word} ${many} ${ms?.type === 'formation' ? 'flying in formation' : 'mapping'}${place ? ` ${ms?.type === 'formation' ? 'over ' : ''}${place}` : ''}.`
+      : `${NUM_WORD[drones.length] ?? drones.length} ${drones.length === 1 ? 'drone' : 'drones'}${place ? ` at ${place}` : ''}, ${airborne ? `${airborne} in the air` : 'all on the ground'}.`);
+    if (failedN) parts.push(`${NUM_WORD[failedN] ?? failedN} dropped out.`);
+    const w = env?.wind;
+    if (w && w.speed >= 0.3) parts.push(`Wind ${w.speed.toFixed(0)} m/s from the ${COMPASS_WORD[Math.round(w.dir / 45) % 8]}.`);
+    sentence = parts.join(' ');
+  }
+  const selD = drones.find((d) => d.id === selected);
+  const rows = [drones.slice(0, 3), drones.slice(3, 6)];
+  const ov = (o: Overlay) => () => setOverlay((x) => (x === o ? null : o));
+
   return (
     <main className={`screen${presenter ? ' presenter' : ''}`}>
       <header className="topbar">
-        <div className="brand">
-          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M16 2.5 27.7 9.25v13.5L16 29.5 4.3 22.75V9.25Z" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            {[[16, 8.5], [22.5, 12.25], [22.5, 19.75], [16, 23.5], [9.5, 19.75], [9.5, 12.25]].map(([x, y]) => (
-              <circle key={`${x}-${y}`} cx={x} cy={y} r="1.9" fill="currentColor" />
-            ))}
-            <circle cx="16" cy="16" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.4" />
-          </svg>
-          <div className="brand-text">
-            <h1 className="title">swarmsim</h1>
-            <span className="brand-sub">Ground station</span>
-          </div>
+        <div className="wordmark" aria-label="swarmsim">
+          <DroneIcon className="mark" />
+          <span className="display">Swarmsim</span>
         </div>
-        <div className="readouts">
-          <div className="readout">
-            <span className="ro-label">Mission</span>
-            <span className="meta" data-essential>
-              {ms ? <>{ms.type === 'survey' ? 'Survey' : 'Formation'}<span className="meta-sub">{ms.state}</span></> : drones.length ? `${drones.length} drones` : 'No drones yet'}
-            </span>
-          </div>
-          <div className="readout">
-            <span className="ro-label">Sim time</span>
-            <span className="key-figure sim-time" aria-label="Sim time" data-essential>{simT != null ? fmtT(simT) : '–:––'}</span>
-          </div>
-          {cov != null && (
-            <div className="readout">
-              <span className="ro-label">Coverage</span>
-              <span className="key-figure coverage" aria-label="Coverage" data-essential>{(cov * 100).toFixed(0)}<small>%</small></span>
-            </div>
-          )}
-          {drones.length > 0 && (
-            <div className="readout">
-              <span className="ro-label">Airborne</span>
-              <span className="fleet">{airborne}<span className="muted"> / {drones.length}</span></span>
-            </div>
-          )}
+        <nav className="nav" aria-label="Views and panels">
+          <button aria-pressed={view === '2d'} onClick={() => setView('2d')}>Map</button>
+          <button aria-pressed={view === '3d'} onClick={() => setView('3d')}>3D</button>
+          <button aria-pressed={overlay === 'mission'} onClick={() => setOverlay((o) => { if (o === 'mission') setEdit(null); return o === 'mission' ? null : 'mission'; })}>Mission</button>
+          <button aria-pressed={overlay === 'scenario'} onClick={ov('scenario')}>Scenario</button>
+          <button aria-pressed={overlay === 'checklist'} onClick={ov('checklist')}>Checklist</button>
+          <button aria-pressed={overlay === 'debrief'} onClick={ov('debrief')}>Debrief</button>
+          <button aria-pressed={overlay === 'help'} onClick={ov('help')}>Keys</button>
+        </nav>
+        <div className="topstate">
+          {note && <span role="status">{note}</span>}
+          {paused && <span role="status">❚❚ {replay ? 'Replay paused' : 'Simulation paused'}</span>}
+          <span className={link} role="status" data-essential><span className="dot" aria-hidden="true" />{replay ? `Replay${replay.rate !== 1 ? ` · ${replay.rate}×` : ''}` : LINK_TEXT[link]}</span>
         </div>
-        <div className="top-right">
-          {replay && link !== 'live' ? <span className="tag replay">Replay · {replay.bag}</span> : null}
-          {paused && <span className="tag status-caution" role="status">❚❚ {replay ? 'Replay paused' : 'Simulation paused'}</span>}
-          {note && <span className="tag status-caution" role="status">{note}</span>}
-          <span className={`status status-${lk.cls}`} role="status" data-essential><span aria-hidden="true">{lk.icon}</span> {lk.word}</span>
-          <span className="hint"><kbd>?</kbd> keys · <kbd>P</kbd> presenter</span>
-        </div>
+        <button className="slant-btn play" onClick={togglePause} disabled={!replay && !sim}>{paused ? '▶ Resume' : '❚❚ Pause'}</button>
       </header>
-      <CriticalBanner alert={banner} onAck={() => banner && setAckId(banner.id)} />
       <section className="content">
-        <div className="map-col">
-          {view === '2d' ? (
-            <MapView latest={latest} tracks={tracks} trails={trails} theme={theme} preview={mapPreview} selected={selected}
-              follow={follow} heightMaxM={hMax} env={env} presenter={presenter} edit={edit} />
-          ) : (
-            <Scene3D latest={latest} tracks={tracks} trails={trails} preview={mapPreview} selected={selected} follow={follow} heightMaxM={hMax} />
-          )}
-          <div className="view-tag" aria-live="polite">{view === '2d' ? '2D map' : '3D view'} (M){follow ? ` · following drone ${selected} (F)` : ''}</div>
+        <div className="left">
+          <section className="story" aria-label="Mission">
+            <h2 className="display" data-essential>{headline}</h2>
+            <div>
+              <p>{sentence}</p>
+              <div className="links">
+                <button className="link" onClick={ov('mission')}>Mission plan</button>
+                <button className="link" onClick={() => setFollow((f) => !f)}>{follow ? 'Stop following' : `Follow drone ${selected}`}</button>
+              </div>
+            </div>
+            <div className="figs">
+              <div className="fig"><span className="k">Sim time</span><span className="v sim-time" aria-label="Sim time" data-essential>{simT != null ? fmtT(simT) : '–:––'}</span></div>
+              <div className="fig"><span className="k">Coverage</span><span className="v coverage" aria-label="Coverage" data-essential>{cov != null ? (cov * 100).toFixed(0) : '–'}<small>%</small></span></div>
+              <div className="fig"><span className="k">Airborne</span><span className="v">{airborne}<small>/{drones.length || n}</small></span></div>
+            </div>
+          </section>
+          <div className="mapwrap">
+            {view === '2d' ? (
+              <MapView latest={latest} tracks={tracks} trails={trails} preview={mapPreview} selected={selected}
+                follow={follow} heightMaxM={hMax} env={env} presenter={presenter} frozen={frozen} edit={edit} />
+            ) : (
+              <Scene3D latest={latest} tracks={tracks} trails={trails} preview={mapPreview} selected={selected} follow={follow} heightMaxM={hMax} />
+            )}
+            <CriticalBanner alert={banner} onAck={() => banner && setAckId(banner.id)} />
+            <div className="view-tag" aria-live="polite">{view === '2d' ? '2D map' : '3D view'} · M{follow ? ` · following drone ${selected} · F` : ''}</div>
+          </div>
         </div>
-        <section className="side">
-          {/* panels cover the side column so the whole map stays visible and clickable */}
+        <section className="right" aria-label="The swarm">
+          {rows.map((row, ri) => (
+            <div key={ri} className={`cards-row${ri ? ' second' : ''}`} style={{ gridRow: ri === 0 ? 1 : 3 }}>
+              {row.map((d) => (
+                <DroneCard key={d.id} d={d} ageS={ageOf(d.age_s)} alert={recentAlert(d.id)} agent={preview?.m.drones[String(d.id)]}
+                  selected={d.id === selected} onSelect={() => setSelected(d.id)} alt={(d.id + ri) % 2 === 0} />
+              ))}
+              {!row.length && ri === 0 && <div className="dcard empty" style={{ gridColumn: '1 / -1' }}>No drones yet.</div>}
+            </div>
+          ))}
+          <div className="swarm-band" style={{ gridRow: 2 }} aria-hidden="true">
+            <div className="inner">
+              <h2 className="display-tilt">The <span className="blue">swarm</span></h2>
+              <span className="count"><b>{drones.length || '–'}</b> drones · <b>{airborne}</b> airborne{failedN ? <> · <b>{failedN}</b> out</> : null}</span>
+            </div>
+          </div>
+          <section className="lower" style={{ gridRow: 4 }}>
+            <EventLog alerts={alerts} max={presenter ? 5 : 7} />
+            <Spotlight d={selD} k={selected} cameras={cameras} camTopics={camTopics} camTick={camTick} simT={simT} paused={paused} link={link} env={env} />
+          </section>
           {overlay === 'scenario' && (
             <ScenarioPanel n={n} canInject={canInject} inject={inject} events={events} env={env} onClose={() => setOverlay(null)} />
           )}
@@ -297,26 +325,10 @@ export default function Page() {
             <MissionPanel preview={preview?.m ?? null} n={n} publish={publish} edit={edit} setEdit={setEdit}
               onClose={() => setOverlay(null)} />
           )}
-          <section className="cards" aria-label="Telemetry">
-            {drones.map((d) => (
-              <TelemetryCard key={d.id} d={d} ageS={ageOf(d.age_s)} alert={recentAlert(d.id)} agent={preview?.m.drones[String(d.id)]} env={env}
-                heightMaxM={hMax} selected={d.id === selected} onSelect={() => setSelected(d.id)} />
-            ))}
-            {!drones.length && (
-              <p className="empty">
-                {link === 'live' ? (replay ? 'Replay: waiting for telemetry in the bag…' : 'Connected. Waiting for telemetry…')
-                  : link === 'connecting' ? 'Connecting to the simulator…' : 'Simulator not reachable (start tools/swarm.sh --feed). Retrying every 2 s.'}
-              </p>
-            )}
-          </section>
-          <section className="lower">
-            <CameraFeed cameras={cameras} camTopics={camTopics} camTick={camTick} k={selected} simT={simT} paused={paused} link={link} />
-            <EventLog alerts={alerts} max={presenter ? 4 : 7} />
-          </section>
         </section>
       </section>
       <Timeline alerts={alerts} simT={simT} replay={replay}
-        onSeek={(pos) => publish('/replay/control', { cmd: 'seek', pos })} onToggle={togglePause} />
+        onSeek={(pos) => publish('/replay/control', { cmd: 'seek', pos })} />
       {overlay === 'checklist' && <Checklist swarm={swarm} auto={demo} onClose={() => { setDemo(false); setOverlay(null); }}
         onAllPassed={() => {
           // ./demo.sh: the drones wait on the ground with the scenario's mission loaded; start it

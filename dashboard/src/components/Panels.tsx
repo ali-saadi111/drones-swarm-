@@ -4,7 +4,6 @@ import type { Alert, MapPreview, ReplayState, Severity } from '@/lib/telemetry';
 
 export const SEV_ICON: Record<Severity, string> = { critical: '■', warning: '▲', info: '●' };
 const SEV_WORD: Record<Severity, string> = { critical: 'Critical', warning: 'Warning', info: 'Info' };
-const SEV_CLS: Record<Severity, string> = { critical: 'critical', warning: 'caution', info: 'info' };
 
 export function fmtT(t: number) {
   const s = Math.max(0, Math.round(t));
@@ -14,15 +13,15 @@ export function fmtT(t: number) {
 export function EventLog({ alerts, max = 9 }: { alerts: Alert[]; max?: number }) {
   const shown = [...alerts].sort((a, b) => b.t - a.t || b.id - a.id).slice(0, max);
   return (
-    <section className="eventlog" aria-label="Event log" data-essential>
-      <h2 className="panel-title">Events <span className="muted">{alerts.length ? `${alerts.length} so far` : ''}</span></h2>
+    <section className="events" aria-label="Event log" data-essential>
+      <h3 className="display-tilt">Events <small>{alerts.length ? `${alerts.length} so far` : ''}</small></h3>
       {shown.length ? (
         <ol>
           {shown.map((a) => (
             <li key={a.id} className={`ev ev-${a.severity}`}>
-              <span className={`ev-sev status-${SEV_CLS[a.severity]}`}><span aria-hidden="true">{SEV_ICON[a.severity]}</span> {SEV_WORD[a.severity]}</span>
+              <span className="sev" aria-label={SEV_WORD[a.severity]}>{SEV_ICON[a.severity]}</span>
               <span className="ev-t">{fmtT(a.t)}</span>
-              <span className="ev-text">{a.text}</span>
+              <span className="ev-text" title={a.text}>{a.text}</span>
             </li>
           ))}
         </ol>
@@ -36,18 +35,17 @@ export function CriticalBanner({ alert, onAck }: { alert: Alert | null; onAck: (
   return (
     <div className="banner" role="alert" data-essential>
       <span className="banner-kicker">Critical</span>
-      <span className="banner-icon" aria-hidden="true">■</span>
       <span className="banner-text">{alert.text}</span>
-      <button className="btn banner-ack" onClick={onAck}>Acknowledge (Enter)</button>
+      <button className="slant-btn" onClick={onAck}>Acknowledge (Enter)</button>
     </div>
   );
 }
 
 // Mission timeline: event markers by severity along the mission time; in replay also a playhead
-// that can be dragged (scrubbing) and play/pause.
-export function Timeline({ alerts, simT, replay, onSeek, onToggle }: {
+// that can be dragged (scrubbing). Play/pause is the header button and Space.
+export function Timeline({ alerts, simT, replay, onSeek }: {
   alerts: Alert[]; simT: number | null; replay: ReplayState | null;
-  onSeek: (pos: number) => void; onToggle: () => void;
+  onSeek: (pos: number) => void;
 }) {
   let marks: { x: number; sev: Severity; text: string; key: string }[] = [];
   let head = 0, left = '', right = '', span = 0;
@@ -63,17 +61,13 @@ export function Timeline({ alerts, simT, replay, onSeek, onToggle }: {
     span = Math.max(60, simT);
     marks = alerts.filter((a) => a.severity !== 'info').map((a) => ({ x: a.t / span, sev: a.severity, text: a.text, key: `a${a.id}` }));
     head = simT / span;
-    left = `Sim time ${fmtT(simT)}`;
+    left = fmtT(simT);
     right = '';
   }
   return (
     <section className="timeline" aria-label="Mission timeline" data-essential>
-      {replay && (
-        <button className="btn tl-play" onClick={onToggle} aria-label={replay.playing ? 'Pause replay (Space)' : 'Play replay (Space)'}>
-          {replay.playing ? '❚❚ Pause' : '▶ Play'}
-        </button>
-      )}
-      <span className="tl-label">{replay ? `Replay ${left}` : left || 'Timeline: waiting for telemetry'}</span>
+      <h2 className="display-tilt tl-title">{replay ? <>Replay <span className="blue">{replay.bag}</span></> : <>Live <span className="blue">mission</span></>}</h2>
+      <span className="tl-label">{replay ? left : left || 'Waiting for telemetry'}</span>
       <div className="tl-track">
         {span > 0 && <span className="tl-ticks" aria-hidden="true" style={{ ['--tick' as string]: `${Math.min(100, (tick / span) * 100)}%` }} />}
         {span > 0 && <span className="tl-fill" aria-hidden="true" style={{ width: `${Math.min(100, Math.max(0, head * 100))}%` }} />}
@@ -95,7 +89,7 @@ export function Timeline({ alerts, simT, replay, onSeek, onToggle }: {
 
 export const KEYS: [string, string][] = [
   ['1 – 9', 'select a drone (camera, map ring)'], ['F', 'follow the selected drone'], ['M', '2D map / 3D view'],
-  ['Space', 'pause / resume (simulation, or replay)'], ['P', 'presenter mode (full screen)'], ['T', 'light / dark theme'],
+  ['Space', 'pause / resume (simulation, or replay)'], ['P', 'presenter mode (full screen)'],
   ['+ / −', 'text and marker size'], ['N', 'mission panel'], ['S', 'scenario panel'], ['C', 'pre-flight checklist'],
   ['D', 'debrief card'], ['Enter', 'acknowledge the critical banner'], ['?', 'this help'], ['Esc', 'close panels'],
 ];
@@ -103,7 +97,7 @@ export const KEYS: [string, string][] = [
 export function Help({ onClose }: { onClose: () => void }) {
   return (
     <aside className="overlay help" aria-label="Keyboard shortcuts">
-      <header className="overlay-head"><h2>Keyboard</h2><button className="btn" onClick={onClose}>Close (Esc)</button></header>
+      <header className="overlay-head"><h2>Keyboard</h2><button className="slant-btn" onClick={onClose}>Close (Esc)</button></header>
       <dl className="keys">
         {KEYS.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}
       </dl>
@@ -139,7 +133,7 @@ export function Debrief({ data, onClose }: { data: DebriefData; onClose: () => v
   ];
   return (
     <aside className="overlay debrief" aria-label="Mission debrief" data-essential>
-      <header className="overlay-head"><h2>Mission debrief</h2><button className="btn" onClick={onClose}>Close (D)</button></header>
+      <header className="overlay-head"><h2>Mission <span className="blue">debrief</span></h2><button className="slant-btn" onClick={onClose}>Close (D)</button></header>
       <div className="debrief-grid">
         {figs.map(([l, v, u]) => (
           <div key={l} className="debrief-fig"><span className="label">{l}</span><span className="key-figure">{v}<small> {u}</small></span></div>

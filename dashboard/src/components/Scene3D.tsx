@@ -10,6 +10,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Frame, MapPreview, Track, TrailPt } from '@/lib/telemetry';
 import { interpolate, toEnu } from '@/lib/telemetry';
 import { droneColor, droneInk, heightColor } from '@/lib/design';
+import { drawQuad } from '@/lib/quad';
 
 type Props = {
   latest: MutableRefObject<Frame | null>;
@@ -21,20 +22,12 @@ type Props = {
   heightMaxM: number;
 };
 
-const BG = 0x1b1f24;
+const BG = 0x0e1116;
 
-function labelTexture(text: string, bg: string, ink: string) {
+function quadTexture(text: string, color: string, ink: string) {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2); g.fillStyle = '#FFFFFF'; g.fill();
-  g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.fillStyle = '#000000'; g.fill();
-  g.beginPath(); g.arc(64, 64, 49, 0, Math.PI * 2); g.fillStyle = bg; g.fill();
-  g.fillStyle = ink;
-  g.font = '700 64px Inter, system-ui, sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, 64, 68);
+  c.width = c.height = 256;
+  drawQuad(c.getContext('2d')!, 128, 128, 104, 0, color, ink, text, 66);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -60,7 +53,7 @@ export default function Scene3D(p: Props) {
     controls.maxPolarAngle = Math.PI * 0.49;
     scene.add(new THREE.AmbientLight(0xffffff, 1));
 
-    const grid = new THREE.GridHelper(800, 40, 0x7d8896, 0x3b434d);
+    const grid = new THREE.GridHelper(800, 40, 0x2f6f9c, 0x1d2f3f);
     scene.add(grid);
     const pointsGeo = new THREE.BufferGeometry();
     const pointsMat = new THREE.PointsMaterial({ size: 0.5, vertexColors: true, sizeAttenuation: true });
@@ -74,7 +67,7 @@ export default function Scene3D(p: Props) {
     const getDrone = (id: number) => {
       let d = drones.get(id);
       if (d) return d;
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(String(id), droneColor(id), droneInk(id)),
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: quadTexture(String(id), droneColor(id), droneInk(id)),
         sizeAttenuation: false, depthTest: false }));
       sprite.renderOrder = 10;
       const stem = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: droneColor(id), transparent: true, opacity: 0.6 }));
@@ -153,7 +146,7 @@ export default function Scene3D(p: Props) {
           const h = mp && d.amsl_m != null ? d.amsl_m - ref.alt - ground : d.alt_m ?? 0;
           const o = getDrone(d.id);
           o.sprite.position.set(e, h, -n);
-          o.sprite.scale.setScalar(0.045 * scale);
+          o.sprite.scale.setScalar(0.075 * scale);
           o.stem.geometry.setFromPoints([new THREE.Vector3(e, h, -n), new THREE.Vector3(e, 0, -n)]);
           const tl = trails.current.get(d.id) ?? [];
           o.trail.geometry.setFromPoints(tl.map((t) => {

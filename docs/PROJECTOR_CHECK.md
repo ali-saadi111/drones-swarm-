@@ -2,13 +2,13 @@
 
 Do this on the projector itself, in the browser you will present with, with the room lights as they
 will be. Open **http://localhost:3000/calibrate** (production build: `tools/phase6_demo.sh` or
-`tools/replay.sh`). On that page: **T** switches theme, **F** goes full screen.
+`tools/replay.sh`). On that page: **F** goes full screen.
 
 | # | Look at | Good | If not | Fix |
 |---|---|---|---|---|
 | 1 | Resolution line at the top | 1920 × 1080 CSS px, ratio 1 | other numbers | set the laptop output to the projector's native resolution; browser zoom 100 % (Ctrl-0) |
 | 2 | Dashed safe-area frame | all four sides fully visible | a side cut off | projector zoom / keystone to "fit"; turn off overscan on the laptop or projector |
-| 3 | Grey steps 0–100 | 11 different steps | dark steps merge | **T** (light theme) for bright rooms; projector brightness up |
+| 3 | Grey steps 0–100 | 11 different steps | dark steps merge | projector brightness up, or darken the room |
 | 3b | | | bright steps merge | projector contrast / brightness down, "dynamic contrast" off |
 | 4 | Drone colours 1–6 | six different discs | two look alike | projector colour mode "presentation"/"sRGB", not "vivid"; the numbers on every marker still identify drones |
 | 5 | Status colours + critical banner | ✓ ▲ ■ ● all readable, banner text white on red | washed out | projector colour mode as in 4; the icons carry the meaning anyway |
@@ -27,7 +27,7 @@ Then on the dashboard (http://localhost:3000):
 | 12 | **?** | keyboard help readable | **+** |
 | 13 | **Space** twice | "Sim paused" tag appears, then goes | nothing happens: the feed is not running (`tools/dashboard_feed.sh` / `--feed`) |
 
-Keys: 1–9 select drone · F follow · M 2D/3D · Space pause · P presenter · T theme · +/− size ·
+Keys: 1–9 select drone · F follow · M 2D/3D · Space pause · P presenter · +/− size ·
 N mission · S scenario · C checklist · D debrief · Enter acknowledge banner · ? help · Esc close.
 
 ## The signature demo (`./demo.sh`)

@@ -53,11 +53,11 @@ run with a scrubbable timeline.
 
 | | |
 |---|---|
-| ![Dashboard, dark theme](docs/media/dashboard_dark.png) | ![Dashboard, light theme](docs/media/dashboard_light.png) |
-| **2D map.** The six lanes, the map growing in height colours, photo footprints, trails, wind and the critical banner. | **Light theme.** The same screen for bright rooms (T toggles it). |
-| ![3D view](docs/media/3d_dark.png) | ![Pre-flight checklist](docs/media/checklist_dark.png) |
+| ![Dashboard](docs/media/dashboard.png) | ![Mission panel](docs/media/mission.png) |
+| **Ground station.** The mission at a glance over the 2D map, one card per drone, events, and the selected drone's camera. | **Mission panel.** Draw a survey area or waypoints on the map, pick the drones, start, pause or abort. |
+| ![3D view](docs/media/3d.png) | ![Pre-flight checklist](docs/media/checklist.png) |
 | **3D view.** The merged OctoMap from every drone, coloured by height. | **Pre-flight checklist.** Eleven checks on live telemetry, and only then the start. |
-| ![Mission debrief](docs/media/debrief_dark.png) | ![Gazebo world](docs/screenshots/phase3/gz_full_overview_from_south.png) |
+| ![Mission debrief](docs/media/debrief.png) | ![Gazebo world](docs/screenshots/phase3/gz_full_overview_from_south.png) |
 | **Debrief.** Coverage, flight time, drones home, closest pair, photos and critical events. | **Gazebo Harmonic.** Langnau from the south: terrain, imagery, 3D buildings and forests. |
 
 ## Architecture
@@ -114,7 +114,7 @@ logs it cites. 6 drones, "lite" sensor mode, on one PC (RTX 3070, WSL2) unless s
 | 3 World | Langnau from swisstopo + OSM, full and lite | PX4 GPS vs truth ≤ 0.015 m horizontal; terrain vs DEM ≤ 0.091 m; RTF 0.95 with 6 drones |
 | 4 Weather, failures, radio | wind/gusts/Dryden, 18 failure cases, battery, radio | hover error 0.04 → 0.94 m RMS in wind; radio within 10 % of configured on 9/9 tests |
 | 5 Autonomy | partition, lanes, OctoMap, photos, re-allocation | 100 % coverage with and without a failure; closest pair 8.4 m (target 8 m) |
-| 6 Dashboard | full ground station, replay, presenter mode | automated layout, contrast and feature checks on every view, size, theme and mode; 31–32 fps at 1080p |
+| 6 Dashboard | full ground station, replay, presenter mode | automated layout, contrast and feature checks on every view, size and mode; 31–32 fps at 1080p |
 | 7 Scenarios and batch | scenario files, randomization, metrics, batch reports | 19/19 missions passed (10 randomized + 3 showcases × 3); 0 collisions |
 | 8 Sim to real | staged plan for real PX4 quadcopters | companion computer, DDS link, calibration, failsafes, regulations ([SIM_TO_REAL.md](docs/SIM_TO_REAL.md)) |
 
@@ -180,7 +180,7 @@ too (skip step 1).
    dashboard uses its own labelled fallback map built from the world's imagery.
 
 **Keys:** `1`–`9` select a drone · `F` follow · `M` 2D/3D · `Space` pause the simulation · `P` presenter
-mode · `T` theme · `+`/`−` size · `N` mission · `S` scenario · `C` checklist · `D` debrief · `?` help.
+mode · `+`/`−` size · `N` mission · `S` scenario · `C` checklist · `D` debrief · `?` help.
 
 Every run writes `logs/swarm/<time>/`: a log per process, a flight log per drone (PX4 state +
 Gazebo truth), the agents' events, the map (`map.bt`), the photos, a ROS 2 bag and `metrics.json`.

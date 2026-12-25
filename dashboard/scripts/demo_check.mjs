@@ -70,7 +70,7 @@ while (el() < MAX_S) {
   // 5: wind indicator changes, cards show the drones leaning
   const wind = await text('.map-wind');
   if (wind) windSeen.add(wind.trim());
-  const tilts = (await p.locator('.card .rows dd').allTextContents().catch(() => [])).map((s) => Number((s.match(/tilt (\d+)°/) ?? [])[1] ?? -1)).filter((v) => v >= 0);
+  const tilts = (await p.locator('.spot dd').allTextContents().catch(() => [])).map((s) => Number((s.match(/tilt (\d+)°/) ?? [])[1] ?? -1)).filter((v) => v >= 0);
   if (tilts.length) { maxTilt = Math.max(maxTilt, ...tilts); if (!beats[5]) tiltBefore = Math.max(tiltBefore, ...tilts); }
   const windMs = Number(((wind ?? '').match(/([\d.]+) m\/s/) ?? [])[1] ?? 0);
   if (windSeen.size >= 2 && windMs >= 4 && tilts.length && !beats[5])
@@ -84,7 +84,7 @@ while (el() < MAX_S) {
     beats[6].sim_t = seen.sim_t ?? beats[6].sim_t;   // when it appeared, not when this loop saw it
     await p.waitForTimeout(8000);
     partsAfter = (await p.evaluate(() => window.__dashMap ?? null))?.partitions ?? null;
-    beats[6].after_8s = { agents: await p.evaluate(() => window.__dashAgents), events: (await text('.eventlog'))?.slice(0, 400), partitions: partsAfter };
+    beats[6].after_8s = { agents: await p.evaluate(() => window.__dashAgents), events: (await text('.events'))?.slice(0, 400), partitions: partsAfter };
     await shot('beat_6b_after_reallocation');
   }
   // 7: mission over, debrief on screen

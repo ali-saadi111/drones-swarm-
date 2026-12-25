@@ -39,7 +39,7 @@ const rosPub = (obj) => new Promise((res) => execFile('bash', ['-c',
 // '--use-angle=swiftshader' made the playing page take seconds per screenshot; this keeps ~20/s
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
-await ctx.addInitScript(() => { localStorage.setItem('dash.theme', 'dark'); localStorage.setItem('dash.scale', '1'); localStorage.setItem('dash.basemapLabel', 'neutral'); });
+await ctx.addInitScript(() => { localStorage.setItem('dash.scale', '1'); });
 const page = await ctx.newPage();
 page.on('pageerror', (e) => console.log('page error:', e.message));
 await page.goto('http://localhost:3000/');
