@@ -39,7 +39,7 @@ const rosPub = (obj) => new Promise((res) => execFile('bash', ['-c',
 // '--use-angle=swiftshader' made the playing page take seconds per screenshot; this keeps ~20/s
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
-await ctx.addInitScript(() => { localStorage.setItem('dash.theme', 'dark'); localStorage.setItem('dash.scale', '1'); });
+await ctx.addInitScript(() => { localStorage.setItem('dash.scale', '1'); });
 const page = await ctx.newPage();
 page.on('pageerror', (e) => console.log('page error:', e.message));
 await page.goto('http://localhost:3000/');
@@ -61,7 +61,7 @@ const sample = async () => {
   return r;
 };
 await rosPub({ cmd: 'play', rate: START_RATE });
-let step = 0, endAt = null;
+let step = 0, endAt = null, lastPlay = Date.now();
 while (true) {
   const r = await sample();
   while (step < PLAN.length && r.pos >= PLAN[step][0]) {
@@ -71,6 +71,8 @@ while (true) {
     console.log(`pos ${r.pos.toFixed(1)}: ${JSON.stringify(a)}`);
     step++;
   }
+  // a lost play command (ros2 topic pub can miss the subscriber): ask again while still at the start
+  if (endAt == null && r.pos < 1 && Date.now() - lastPlay > 6000) { lastPlay = Date.now(); rosPub({ cmd: 'play', rate: START_RATE }); console.log('play again'); }
   if (endAt == null && r.pos >= dur - 0.5) { endAt = Date.now(); console.log('end of bag'); }
   // the debrief opens by itself when every drone is down; make sure it is there at the end
   if (endAt != null && Date.now() - endAt > 1500 && !(await page.locator('.debrief').count())) { await page.keyboard.press('d'); }

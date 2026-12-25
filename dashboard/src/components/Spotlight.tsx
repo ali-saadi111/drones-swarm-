@@ -29,7 +29,8 @@ export default function Spotlight({ d, k, cameras, camTopics, simT, paused, link
   else if (!cam) state = { cls: 'muted', text: 'Waiting for the first frame…' };
   else if (paused) state = { cls: 'muted', text: 'Paused' };
   else if (age != null && age > STALL_S) state = { cls: 'caution', text: `▲ Stalled: last frame ${age.toFixed(0)} s ago` };
-  const hl = d ? health(d) : [];
+  // the active failure by name: critical battery, then PX4's own flags, then what was injected
+  const hl = d ? [...(d.battery_pct != null && d.battery_pct < 15 ? ['battery critical'] : []), ...health(d).map((h) => `PX4: ${h}`)] : [];
   const fails = activeFailures(env, k);
   return (
     <section className="spot" aria-label={`Drone ${k}: camera and details`} data-essential data-state={state?.cls ?? 'live'}>
@@ -52,7 +53,7 @@ export default function Spotlight({ d, k, cameras, camTopics, simT, paused, link
             <dt>Attitude</dt><dd>roll {num(d.roll_deg, 0)}° · pitch {num(d.pitch_deg, 0)}° · yaw {num(d.yaw_deg, 0)}°</dd>
             <dt>Health</dt>
             <dd className={hl.length ? 'status-critical' : fails.length ? 'status-caution' : ''}>
-              {hl.length || fails.length ? [...hl.map((h) => `PX4: ${h}`), ...fails.map((f) => `injected: ${f}`)].join(' · ') : 'no faults'}
+              {hl.length || fails.length ? [...hl, ...fails.map((f) => `injected: ${f}`)].join(' · ') : 'no faults'}
             </dd>
           </dl>
         ) : <p className="muted">No telemetry for this drone.</p>}
